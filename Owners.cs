@@ -13,7 +13,7 @@ sealed class Owners {
  var wild=snapshot.GetValueOrDefault(key with{LocalIp=any});
  return exact!=null&&wild!=null&&exact!=wild?"":exact??wild??"";
  }
- public void Refresh(){
+ readonly Dictionary<int,(long time,string name)> recent=new(); public void Refresh(){
  var rows=new Dictionary<Flow,int>();
  foreach(bool tcp in new[]{true,false})foreach(bool v6 in new[]{false,true}){
  int size=0,af=v6?23:2;
@@ -37,7 +37,8 @@ sealed class Owners {
  }finally{Marshal.FreeHGlobal(mem);}
  }
  var names=new Dictionary<int,string>();
- foreach(var pid in rows.Values.Distinct().Where(x=>x>0))try{using var p=Process.GetProcessById(pid);names[pid]=p.ProcessName+".exe";}catch{}
+ foreach(var pid in rows.Values.Distinct().Where(x=>x>0)){if(recent.TryGetValue(pid,out var hit)&&Now-hit.time<5){names[pid]=hit.name;continue;} try{using var p=Process.GetProcessById(pid);names[pid]=p.ProcessName+".exe";recent[pid]=(Now,names[pid]);}catch{}} foreach(var id in recent.Keys.Where(x=>!names.ContainsKey(x)).ToArray())recent.Remove(id);
  table=rows.ToDictionary(x=>x.Key,x=>names.GetValueOrDefault(x.Value,""));
  }
 }
+

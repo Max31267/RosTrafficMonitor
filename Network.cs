@@ -40,7 +40,17 @@ static class Decoder {
 }
 sealed class Network {
  public static NetworkInterface[] Adapters()=>NetworkInterface.GetAllNetworkInterfaces().Where(n=>n.NetworkInterfaceType!=NetworkInterfaceType.Loopback).ToArray();
- public static bool Physical(NetworkInterface n)=>n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet && !System.Text.RegularExpressions.Regex.IsMatch(n.Description+" "+n.Name,"virtual|vEthernet|vpn|wireguard|wintun|TAP-|docker|hyper-v|vmware|WSL|tailscale|tunnel|zerotier|hamachi",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+ [DllImport("iphlpapi.dll")] static extern uint GetIfEntry2([In,Out] byte[] row);
+ static bool Hardware(NetworkInterface n){
+ // MIB_IF_ROW2 on win-x64: interface index at +8, InterfaceAndOperStatusFlags at +1152.
+ var row=new byte[2048];
+ try{var p=n.GetIPProperties();int index=p.GetIPv4Properties()?.Index??p.GetIPv6Properties()!.Index;
+ BitConverter.TryWriteBytes(row.AsSpan(8),index);
+ if(GetIfEntry2(row)==0)return (row[1152]&1)!=0;
+ }catch(NetworkInformationException){}
+ return true;
+ }
+ public static bool Physical(NetworkInterface n)=>Hardware(n)&&n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet && !System.Text.RegularExpressions.Regex.IsMatch(n.Description+" "+n.Name,"virtual|miniport|WAN |vEthernet|vpn|wireguard|wintun|TAP-|docker|hyper-v|vmware|WSL|tailscale|tunnel|zerotier|hamachi",System.Text.RegularExpressions.RegexOptions.IgnoreCase);
  public static bool Installed=>File.Exists(Path.Combine(Environment.SystemDirectory,"Npcap","wpcap.dll"));
  public readonly Channel<Frame> Queue=Channel.CreateBounded<Frame>(new BoundedChannelOptions(65536){SingleReader=true});
  readonly Dictionary<string,(LibPcapLiveDevice device,string ips,long baseline)> opened=new();
@@ -98,3 +108,4 @@ sealed class Network {
  }
  public void Stop(){foreach(var id in opened.Keys.ToArray())Close(id);Active=false;Queue.Writer.TryComplete();}
 }
+
