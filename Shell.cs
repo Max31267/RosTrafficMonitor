@@ -21,6 +21,25 @@ partial class Shell : Window
     };
     readonly List<Action> updates = [];
     readonly string[] colors = ["#34D399", "#FB923C", "#94A3B8", "#38BDF8"];
+    static ImageSource Brand()
+    {
+        var group = new DrawingGroup();
+        using (var dc = group.Open())
+        {
+            var pen = new Pen(B("#52E3BD"),12);
+            var dark = B("#101D32");
+            dc.DrawRoundedRectangle(dark,null,new Rect(0,0,256,256),60,60);
+            dc.DrawEllipse(null,pen,new Point(128,128),89,89);
+            dc.DrawEllipse(null,new Pen(pen.Brush,7),new Point(128,128),42,89);
+            var wave = Geometry.Parse("M22 135 H83 L110 94 139 163 165 123 H231");
+            dc.DrawGeometry(null,new Pen(dark,28),wave);
+            dc.DrawGeometry(null,new Pen(Brushes.White,12),wave);
+            dc.DrawEllipse(Brushes.White,null,new Point(231,123),10,10);
+        }
+        group.Freeze();
+        return new DrawingImage(group);
+    }
+
     static Brush B(string hex)
     {
         var b = (SolidColorBrush)new BrushConverter().ConvertFromString(hex)!;
@@ -94,13 +113,7 @@ partial class Shell : Window
         Margin = M(5),
         Background = PanelBrush,
         BorderBrush = B(o.Light ? "#E2E8F0" : "#24344A"),
-        BorderThickness = M(1),
-        Effect = new System.Windows.Media.Effects.DropShadowEffect
-        {
-            BlurRadius = 10,
-            ShadowDepth = 2,
-            Opacity = .07
-        }
+        BorderThickness = M(1)
     };
     Button Btn(string name, Action action, bool primary = false)
     {
@@ -174,6 +187,10 @@ partial class Shell : Window
 
     public Shell(Options options, Engine source, bool smoke = false, bool hidden = false)
     {
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+        TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
         o = options;
         engine = source;
         vm = new(engine, o);
@@ -247,7 +264,7 @@ partial class Shell : Window
         if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621) && DwmSetWindowAttribute(handle, 38, ref backdrop, 4) == 0)
         {
             System.Windows.Interop.HwndSource.FromHwnd(handle)!.CompositionTarget.BackgroundColor = Colors.Transparent;
-            Background = Brushes.Transparent;
+            Background = B(o.Light ? "#F2F5F9" : "#0D1626");
         }
     }
 
@@ -284,7 +301,7 @@ partial class Shell : Window
         page = index;
         updates.Clear();
         vm.Update();
-        var nav = Stack(Line(new Image { Source = Icon, Width = 36, Height = 36, Margin = M(5) }, Stack(Text(L("Preferences156"), 21, Accent, true), Text(L("Desktop95"), 11, Muted))), Text(L("Shell287"), 11, Muted, true));
+        var nav = Stack(Line(new Image { Source = Brand(), Width = 36, Height = 36, Margin = M(5) }, Stack(Text(L("Preferences156"), 21, Accent, true), Text(L("Desktop95"), 11, Muted))), Text(L("Shell287"), 11, Muted, true));
         int[] icons = [0xe80f, 0xe71d, 0xe774, 0xe909, 0xe81c, 0xe9d2, 0xe9d9, 0xe734, 0xe9f9, 0xea8f, 0xe713];
         for (int i = 0; i < Pages.Length; i++)
         {

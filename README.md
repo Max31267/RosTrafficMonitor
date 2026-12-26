@@ -1,6 +1,6 @@
 # РосТрафикНадзор · РТН
 
-Локальный монитор интернет-трафика для Windows 10 версии 2004 и новее и Windows 11 x64. Версия 0.9.0 — предварительная. Программа не связана с государственными органами. Все суммы в рублях моделируют пользовательский тариф.
+Локальный монитор интернет-трафика для Windows 10 версии 2004 и новее и Windows 11 x64. Версия 0.9.1 — предварительная. Программа не связана с государственными органами. Все суммы в рублях моделируют пользовательский тариф.
 
 ## Запуск
 
@@ -27,8 +27,8 @@
 
 ```powershell
 dotnet restore --locked-mode -p:SelfContained=true
-dotnet publish -c Release -r win-x64 --self-contained true --no-restore -p:DebugType=None -p:DebugSymbols=false -o out/RosTrafficMonitor
-& .\out\RosTrafficMonitor\RosTrafficMonitor.exe --test | Out-Null
+dotnet publish -c Release -r win-x64 --self-contained true --no-restore -p:DebugType=None -p:DebugSymbols=false -o out/0.9.1/RosTrafficMonitor
+& .\out\0.9.1\RosTrafficMonitor\RosTrafficMonitor.exe --test | Out-Null
 Get-Content tests.log
 .\packaging\pack.ps1
 ```

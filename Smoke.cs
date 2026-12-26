@@ -30,7 +30,7 @@ partial class Shell
             UpdateLayout();
             await Task.Delay(650);
             Pulse();
-            if (i == 0 || i == 3)
+            if (i == 0 || i == 3 || i == 6 || i == 10)
             {
                 var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 bmp.Render(this);

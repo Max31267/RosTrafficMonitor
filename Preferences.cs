@@ -7,7 +7,8 @@ partial class Shell
     {
         var check = new CheckBox
         {
-            Content = label,
+            Content = Text(label,15),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
             IsChecked = value,
             Margin = M(7),
             Foreground = Ink
@@ -60,12 +61,22 @@ partial class Shell
     Border Adapters()
     {
         var list = Stack(Text(L("Preferences120"), 18, Ink, true), Text(L("Preferences121"), 13, Muted));
-        foreach (var n in Network.Adapters())
-            list.Children.Add(Flag(n.Name + "   ·   " + n.Description, o.Ids.Contains(n.Id), on =>
+        var extra = Stack();
+        foreach (var n in Network.Adapters().OrderByDescending(Network.Physical))
+        {
+            var visible = o.Ids.Contains(n.Id) || Network.Physical(n) ||
+                (n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up &&
+                !System.Text.RegularExpressions.Regex.IsMatch(n.Description,"WFP|QoS|Npcap Packet|WAN Miniport",System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            var check = Flag(n.Name, o.Ids.Contains(n.Id), on =>
             {
                 o.Ids = on ? o.Ids.Append(n.Id).Distinct().ToArray() : o.Ids.Where(id => id != n.Id).ToArray();
                 engine.Restart();
-            }));
+            });
+            check.Content = Stack(Text(n.Name,15,Ink,true),Text(n.Description,14,Muted));
+            (visible ? list : extra).Children.Add(check);
+        }
+        if (extra.Children.Count > 0)
+            list.Children.Add(new Expander { Header = L("OtherAdapters",extra.Children.Count), Content = extra, Margin=M(5) });
         return Card(list);
     }
 
@@ -125,8 +136,8 @@ partial class Shell
     void Wizard(int step)
     {
         updates.Clear();
-        var panel = Stack(new Image { Source = Icon, Height = 78, HorizontalAlignment = HorizontalAlignment.Left, Margin = M(10) }, Text(L("Desktop95"), 32, Ink, true), Text(L("Preferences145") + (step + 1) + L("Preferences146"), 15, Accent));
-        panel.MaxWidth = 780;
+        var panel = Stack(new Image { Source = Brand(), Height = 78, HorizontalAlignment = HorizontalAlignment.Left, Margin = M(10) }, Text(L("Desktop95"), 32, Ink, true), Text(L("Preferences145") + (step + 1) + L("Preferences146"), 15, Accent));
+        panel.MaxWidth = 920;
         panel.Margin = M(28);
         if (step == 0 && !Network.Installed)
             panel.Children.Add(Driver());

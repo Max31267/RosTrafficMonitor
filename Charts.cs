@@ -182,53 +182,81 @@ partial class Shell
 
     void IndexPage()
     {
-        var dial = new Canvas
+        var dial = new Canvas { Width=360, Height=204, HorizontalAlignment=HorizontalAlignment.Center };
+        Point At(double percent,double radius)
         {
-            Width = 280,
-            Height = 150,
-            HorizontalAlignment = HorizontalAlignment.Center
-        };
-        for (int j = 0; j <= 100; j++)
-        {
-            double a = j * Math.PI / 100;
-            var mark = new System.Windows.Shapes.Line
-            {
-                X1 = 140 - 105 * Math.Cos(a),
-                X2 = 140 - 125 * Math.Cos(a),
-                Y1 = 135 - 105 * Math.Sin(a),
-                Y2 = 135 - 125 * Math.Sin(a),
-                Stroke = B(colors[j < 45 ? 1 : j < 55 ? 2 : 0]),
-                StrokeThickness = 3
-            };
-            dial.Children.Add(mark);
+            double angle = percent * Math.PI / 100;
+            return new Point(180-radius*Math.Cos(angle),180-radius*Math.Sin(angle));
         }
-
-        var rot = new RotateTransform(0, 140, 135);
-        var needle = new System.Windows.Shapes.Line
+        void Arc(double start,double end,string color)
         {
-            X1 = 140,
-            Y1 = 135,
-            X2 = 44,
-            Y2 = 135,
-            Stroke = Ink,
-            StrokeThickness = 4,
-            RenderTransform = rot
-        };
+            var figure = new PathFigure { StartPoint=At(start,151), IsFilled=false };
+            figure.Segments.Add(new ArcSegment(At(end,151),new Size(151,151),0,false,SweepDirection.Clockwise,true));
+            dial.Children.Add(new System.Windows.Shapes.Path {
+                Data=new PathGeometry([figure]),Stroke=B(color),StrokeThickness=16,
+                StrokeStartLineCap=PenLineCap.Round,StrokeEndLineCap=PenLineCap.Round });
+        }
+        Arc(0,42.8,colors[1]);
+        Arc(47.2,52.8,colors[2]);
+        Arc(57.2,100,colors[0]);
+        for(int i=0;i<=100;i+=5)
+        {
+            bool major=i%25==0;
+            var a=At(i,136);var b=At(i,major?124:130);
+            dial.Children.Add(new System.Windows.Shapes.Line {X1=a.X,Y1=a.Y,X2=b.X,Y2=b.Y,Stroke=major?Ink:Muted,StrokeThickness=major?2:1});
+            if(!major)continue;
+            var pos=At(i,105);
+            var label=Text(i.ToString(),14,Muted,true);
+            label.Width=42;label.Margin=M(0);label.TextAlignment=TextAlignment.Center;
+            Canvas.SetLeft(label,pos.X-21);Canvas.SetTop(label,pos.Y-10);dial.Children.Add(label);
+        }
+        var rotation=new RotateTransform(0,180,180);
+        var needle=new System.Windows.Shapes.Path {
+            Data=Geometry.Parse("M 96,180 L 180,174 L 185,180 L 180,186 Z"),
+            Fill=Ink,RenderTransform=rotation };
         dial.Children.Add(needle);
+        var hub=new System.Windows.Shapes.Ellipse{Width=22,Height=22,Fill=PanelBrush,Stroke=Ink,StrokeThickness=5};
+        Canvas.SetLeft(hub,169);Canvas.SetTop(hub,169);dial.Children.Add(hub);
+        double? previous=null;
         void Update()
         {
-            var x = vm.Web.Index();
-            needle.Visibility = x == null ? Visibility.Hidden : Visibility.Visible;
-            rot.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(x.GetValueOrDefault() * 1.8, TimeSpan.FromMilliseconds(400)));
+            var x=vm.Web.Index();
+            needle.Visibility=x==null?Visibility.Hidden:Visibility.Visible;
+            if(previous==x)return;
+            previous=x;
+            var animation=new DoubleAnimation(rotation.Angle,x.GetValueOrDefault()*1.8,TimeSpan.FromMilliseconds(380))
+                { EasingFunction=new CubicEase{EasingMode=EasingMode.EaseOut} };
+            rotation.BeginAnimation(RotateTransform.AngleProperty,animation);
         }
-
-        Update();
-        updates.Add(Update);
-        var days = vm.Web.GroupBy(r => r.At.Date).OrderBy(g => g.Key).Where(g => g.Index() != null).ToArray();
-        var all = vm.S.History.GroupBy(r => r.At.Date).Select(g => g.Index()).ToArray();
-        var month = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        Add(Card(dial, Live(() => Pct(vm.Web.Index()) + (o.Humor && vm.Web.Index()is double x ? "    ·    " + Rank(x) : ""), 24, Accent, true), Text(L("Charts49"), 13, Muted), Text(L("Charts50") + Pct(vm.S.History.Where(r => r.At.Date == DateTime.Today.AddDays(-1)).Index()) + L("Charts51") + Pct(vm.S.History.Between(Unix(month.AddMonths(-1)), Unix(month)).Index())), Text(L("Charts52") + Pct(all.Min()) + L("Charts53") + Pct(all.Max()))));
-        if (days.Length > 0)
-            Add(Card(Plot([L("Charts54")], [days.Select(g => g.Index()!.Value).ToArray()], 230, days.Select(g => g.Key.ToString("dd.MM")).ToArray())));
+        Update();updates.Add(Update);
+        var percent=Live(()=>Pct(vm.Web.Index()),36,Accent,true);
+        percent.TextAlignment=TextAlignment.Center;
+        var rank=Live(()=>o.Humor && vm.Web.Index() is double x ? Rank(x) : L("Charts54"),18,Ink,true);
+        rank.TextAlignment=TextAlignment.Center;
+        var gauge=Stack(new Viewbox{Child=dial,StretchDirection=StretchDirection.DownOnly,Height=204},percent,rank);
+        var month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);
+        UIElement Metric(string title,Func<double?> read)=>Stack(Text(title.Trim(),14,Muted),Live(()=>Pct(read()),18,Ink,true));
+        double?[] Daily()=>vm.S.History.GroupBy(r=>r.At.Date).Select(g=>g.Index()).ToArray();
+        var summary=Stack(Text(L("Charts49"),16,Ink,true),
+            Metric(L("Charts50"),()=>vm.S.History.Where(r=>r.At.Date==DateTime.Today.AddDays(-1)).Index()),
+            Metric(L("Charts51"),()=>vm.S.History.Between(Unix(month.AddMonths(-1)),Unix(month)).Index()),
+            Split(Metric(L("Charts52"),()=>Daily().Min()),Metric(L("Charts53"),()=>Daily().Max())));
+        summary.VerticalAlignment=VerticalAlignment.Center;
+        Add(Card(Split(gauge,summary,1.1)));
+        var trend=Stack();
+        var daysBefore=Array.Empty<(DateTime,double)>();
+        void Refresh()
+        {
+            var days=vm.Web.GroupBy(r=>r.At.Date).OrderBy(g=>g.Key).Select(g=>(g.Key,Index:g.Index()))
+                .Where(g=>g.Index.HasValue).Select(g=>(g.Key,Value:g.Index.GetValueOrDefault())).ToArray();
+            if(days.SequenceEqual(daysBefore)&&trend.Children.Count>0)return;
+            daysBefore=days;
+            trend.Children.Clear();
+            if(days.Length<2)trend.Children.Add(Text(L(days.Length==1?"SingleDay":"Charts45"),15,Muted));
+            else trend.Children.Add(Plot([L("Charts54")],[days.Select(g=>g.Value).ToArray()],210,days.Select(g=>g.Key.ToString("dd.MM")).ToArray()));
+        }
+        Refresh();updates.Add(Refresh);
+        Add(Card(Text(L("Trend"),17,Ink,true),trend));
     }
 }
+
