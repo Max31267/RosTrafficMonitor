@@ -1,0 +1,26 @@
+$ErrorActionPreference = 'Stop'
+Set-Location (Split-Path $PSScriptRoot -Parent)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$folder = (Resolve-Path .\out\RosTrafficMonitor).Path
+$zip = Join-Path $PWD 'out\RosTrafficMonitor-win-x64.zip'
+if (Test-Path $zip) { throw 'Use an empty output directory for each release.' }
+Copy-Item README.md,THIRD-PARTY.md -Destination $folder
+$licenses = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'licenses')
+$cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget\packages' }
+$lock = Get-Content packages.lock.json -Raw | ConvertFrom-Json
+foreach ($target in $lock.dependencies.PSObject.Properties) {
+    foreach ($package in $target.Value.PSObject.Properties) {
+        $base = Join-Path (Join-Path $cache $package.Name) $package.Value.resolved
+        if (Test-Path $base) {
+            Get-ChildItem -LiteralPath $base -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|THIRD-PARTY-NOTICES)' } | ForEach-Object {
+                Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $licenses.FullName ($package.Name + '-' + $_.Name))
+            }
+        }
+    }
+}
+[System.IO.Compression.ZipFile]::CreateFromDirectory($folder,$zip)
+$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /win32icon:logo.ico /out:out\RosTrafficMonitor-Setup.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\RosTrafficMonitor-win-x64.zip,Payload packaging\Setup.cs.source
+if ($LASTEXITCODE -ne 0) { throw 'Compiler failed' }
+Get-FileHash out\RosTrafficMonitor-Setup.exe,$zip | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content out\SHA256SUMS.txt -Encoding Ascii
+

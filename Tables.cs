@@ -1,74 +1,157 @@
 using System.Windows.Data;
 using System.Windows.Media.Imaging;
 using System.ComponentModel;
+
 namespace RTN;
-partial class Shell{
- string query="";
- sealed record Entry(int Rank,string Key,string Name,ImageSource? Icon,long Down,long Up,long Total,long Ru,long Foreign,long Unknown,double Share,double Speed,decimal Cost,string Status,string Partners);
- readonly Dictionary<string,ImageSource?> icons=new();
- ImageSource? Picture(string key,bool app){
- if(icons.TryGetValue(key,out var icon))return icon;
- try{
- if(app){
- using var proc=Process.GetProcessesByName(Path.GetFileNameWithoutExtension(key)).FirstOrDefault();
- if(proc?.MainModule?.FileName is string path){
- using var ico=System.Drawing.Icon.ExtractAssociatedIcon(path);
- if(ico!=null)icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());}
- }else if(key.Length==2&&key.All(char.IsAsciiLetter))icon=new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory,"flags",key.ToLowerInvariant()+".png")));
- }catch{}
- return icons[key]=icon;
- }
- void Table(){
- bool apps=page==1,history=page==4;
- var search=new TextBox{Text=query,Width=255,Margin=M(5)};
- query="";
- var leaders=Text("",16,Accent,true);
- var grid=new DataGrid{IsReadOnly=true,AutoGenerateColumns=false,CanUserAddRows=false,SelectionMode=DataGridSelectionMode.Single,HeadersVisibility=DataGridHeadersVisibility.Column,Height=425,Background=PanelBrush,Foreground=Ink,RowHeight=38,BorderThickness=M(0)};
- void Col(string title,string prop,string? format=null)=>grid.Columns.Add(new DataGridTextColumn{Header=title,Binding=new Binding(prop){StringFormat=format},SortMemberPath=prop,MinWidth=70});
- if(!history){
- var img=new FrameworkElementFactory(typeof(Image));img.SetBinding(Image.SourceProperty,new Binding("Icon"));img.SetValue(WidthProperty,22d);
- grid.Columns.Add(new DataGridTemplateColumn{CellTemplate=new DataTemplate{VisualTree=img}});}
- if(apps)Col("№","Rank");
- Col(history?"Местное время":apps?"Приложение":"Страна","Name");
- if(!apps&&!history)Col("Код","Key");
- if(apps){Col("За рубеж, Б","Foreign","N0");Col("РФ, Б","Ru","N0");Col("Неизв., Б","Unknown","N0");}
- Col("Всего, Б","Total","N0");Col("↓ Б","Down","N0");Col("↑ Б","Up","N0");
- if(!history)Col(o.Bits?"Мбит/с":"МБ/с","Speed","N3");
- Col(apps?"Импорт, %":"Доля, %","Share","N2");
- var bar=new FrameworkElementFactory(typeof(ProgressBar));bar.SetBinding(ProgressBar.ValueProperty,new Binding("Share"));bar.SetValue(HeightProperty,6d);bar.SetValue(WidthProperty,84d);
- grid.Columns.Add(new DataGridTemplateColumn{Header="%",CellTemplate=new DataTemplate{VisualTree=bar}});
- if(apps){Col("≈ ₽","Cost","N4");Col("Страны","Partners");if(o.Humor)Col("Сатира","Status");}
- var info=Stack();
- bool changing=false;
- string KeyOf(Row r)=>apps?r.K.App:history?r.At.ToString("yyyy-MM-dd HH:00"):r.K.Country;
- void Refresh(){
- var selected=(grid.SelectedItem as Entry)?.Key;
- var sort=grid.Items.SortDescriptions.ToArray();
- var speeds=vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g=>g.Key,g=>g.SumV().Total);
- var cost=o.Cost(vm.Foreign,vm.Begin,vm.Until);decimal volume=o.Gb(vm.Amount[1]);
- var items=vm.Web.GroupBy(KeyOf).Select(g=>{
- var v=g.SumV();var foreign=g.Where(r=>r.Cat==1).SumV();var ru=g.Where(r=>r.Cat==0).SumV().Total;
- double share=Stats.Share(foreign.Total,ru+foreign.Total);
- string status=ru+foreign.Total<10000000?"—":new[]{"Отечественная разработка","Под наблюдением","Имеет зарубежные связи","Получает иностранное финансирование","Иностранный агент","Особо опасный иностранный агент"}[new[]{10,30,50,75,95}.Count(x=>share>=x)];
- return new Entry(0,g.Key,apps?AppName(g.Key):history?g.Key:Country(g.Key),history?null:Picture(g.Key,apps),v.Down,v.Up,v.Total,ru,foreign.Total,v.Total-ru-foreign.Total,apps?Stats.Share(foreign.Total,v.Total):Stats.Share(v.Total,vm.Total.Total),vm.Scale(speeds.GetValueOrDefault(g.Key)),volume==0?0:cost*o.Gb(foreign)/volume,status,string.Join(", ",g.GroupBy(r=>r.K.Country).OrderByDescending(c=>c.SumV().Total).Take(3).Select(c=>c.Key)));
- });
- var ranked=(history?items.OrderByDescending(x=>x.Key):items.OrderByDescending(x=>apps?x.Foreign:x.Total)).Select((x,i)=>x with{Rank=i+1}).ToArray();
- leaders.Text=ranked.Length==0?"Пока нет данных":apps?string.Join("      ",ranked.Where(x=>x.Foreign>0).Take(3).Select(x=>x.Rank+"   "+x.Name+"   "+vm.Size(x.Foreign))):"";
- changing=true;
- grid.ItemsSource=ranked.Where(x=>(x.Name+" "+x.Key).Contains(search.Text,StringComparison.CurrentCultureIgnoreCase)).ToArray();
- foreach(var s in sort)grid.Items.SortDescriptions.Add(s);
- grid.SelectedItem=ranked.FirstOrDefault(x=>x.Key==selected);changing=false;
- }
- grid.SelectionChanged+=(_,_)=>{
- if(changing||grid.SelectedItem is not Entry entry)return;
- var rows=vm.Web.Where(r=>KeyOf(r)==entry.Key).ToArray();
- info.Children.Clear();var groups=rows.GroupBy(r=>r.At.Date).OrderBy(g=>g.Key).ToArray();
- info.Children.Add(Card(Text(entry.Name+"   ·   "+vm.Size(entry.Total),18,Ink,true),Split(Ring(()=>rows,165,false),Plot(["МБ"],[groups.Select(g=>g.SumV().Total/1e6).ToArray()],170,groups.Select(g=>g.Key.ToString("dd.MM")).ToArray())),Text(string.Join("\n",rows.GroupBy(r=>apps?Country(r.K.Country):AppName(r.K.App)).OrderByDescending(g=>g.SumV().Total).Select(g=>g.Key+"   ·   "+vm.Size(g.SumV().Total))))));
- };
- Refresh();search.TextChanged+=(_,_)=>Refresh();updates.Add(Refresh);
- Add(Line(Text("Поиск"),search,Btn("CSV",()=>Export(false)),Btn("JSON",()=>Export(true))),leaders);
- if(apps)Add(Text("VPN и прокси могут отображаться вместо исходного приложения. Стоимость распределена по объёму. "+(o.Humor?"Статусы вымышлены и не указывают на происхождение программ.":""),13,Muted));
- Add(grid,Text("Выберите строку для подробностей. Экспорт включает всю историю.",12,Muted),info);
- if(search.Text.Length>0&&grid.Items.Count>0)grid.SelectedIndex=0;
- }
+partial class Shell
+{
+    string query = "";
+    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share, double Speed, decimal Cost, string Status, string Partners);
+    readonly Dictionary<string, ImageSource?> icons = new();
+    ImageSource? Picture(string key, bool app)
+    {
+        if (icons.TryGetValue(key, out var icon))
+            return icon;
+        try
+        {
+            if (app)
+            {
+                using var proc = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(key)).FirstOrDefault();
+                if (proc?.MainModule?.FileName is string path)
+                {
+                    using var ico = System.Drawing.Icon.ExtractAssociatedIcon(path);
+                    if (ico != null)
+                        icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
+                }
+            }
+            else if (key.Length == 2 && key.All(char.IsAsciiLetter))
+                icon = new BitmapImage(new Uri(Path.Combine(AppContext.BaseDirectory, "flags", key.ToLowerInvariant() + ".png")));
+        }
+        catch
+        {
+        }
+
+        return icons[key] = icon;
+    }
+
+    void Table()
+    {
+        bool apps = page == 1, history = page == 4;
+        var search = new TextBox
+        {
+            Text = query,
+            Width = 255,
+            Margin = M(5)
+        };
+        query = "";
+        var leaders = Text("", 16, Accent, true);
+        var grid = new DataGrid
+        {
+            IsReadOnly = true,
+            AutoGenerateColumns = false,
+            CanUserAddRows = false,
+            SelectionMode = DataGridSelectionMode.Single,
+            HeadersVisibility = DataGridHeadersVisibility.Column,
+            Height = 425,
+            Background = PanelBrush,
+            Foreground = Ink,
+            RowHeight = 38,
+            BorderThickness = M(0)
+        };
+        void Col(string title, string prop, string? format = null) => grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(prop) { StringFormat = format }, SortMemberPath = prop, MinWidth = 70 });
+        if (!history)
+        {
+            var img = new FrameworkElementFactory(typeof(Image));
+            img.SetBinding(Image.SourceProperty, new Binding("Icon"));
+            img.SetValue(WidthProperty, 22d);
+            grid.Columns.Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = img } });
+        }
+
+        if (apps)
+            Col("№", "Rank");
+        Col(history ? L("Tables298") : apps ? L("Tables299") : L("Tables300"), "Name");
+        if (!apps && !history)
+            Col(L("Tables301"), "Key");
+        if (apps)
+        {
+            Col(L("Tables302"), "Foreign", "N0");
+            Col(L("Tables303"), "Ru", "N0");
+            Col(L("Tables304"), "Unknown", "N0");
+        }
+
+        Col(L("Tables305"), "Total", "N0");
+        Col(L("Tables306"), "Down", "N0");
+        Col(L("Tables307"), "Up", "N0");
+        if (!history)
+            Col(o.Bits ? L("Desktop111") : L("Tables308"), "Speed", "N3");
+        Col(apps ? L("Tables309") : L("Tables310"), "Share", "N2");
+        var bar = new FrameworkElementFactory(typeof(ProgressBar));
+        bar.SetBinding(ProgressBar.ValueProperty, new Binding("Share"));
+        bar.SetValue(HeightProperty, 6d);
+        bar.SetValue(WidthProperty, 84d);
+        grid.Columns.Add(new DataGridTemplateColumn { Header = "%", CellTemplate = new DataTemplate { VisualTree = bar } });
+        if (apps)
+        {
+            Col("≈ ₽", "Cost", "N4");
+            Col(L("Shell272"), "Partners");
+            if (o.Humor)
+                Col(L("Tables311"), "Status");
+        }
+
+        var info = Stack();
+        bool changing = false;
+        string KeyOf(Row r) => apps ? r.K.App : history ? r.At.ToString("yyyy-MM-dd HH:00") : r.K.Country;
+        void Refresh()
+        {
+            var selected = (grid.SelectedItem as Entry)?.Key;
+            var sort = grid.Items.SortDescriptions.ToArray();
+            var speeds = vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
+            var cost = o.Cost(vm.Foreign, vm.Begin, vm.Until);
+            decimal volume = o.Gb(vm.Amount[1]);
+            var items = vm.Web.GroupBy(KeyOf).Select(g =>
+            {
+                var v = g.SumV();
+                var foreign = g.Where(r => r.Cat == 1).SumV();
+                var ru = g.Where(r => r.Cat == 0).SumV().Total;
+                double share = Stats.Share(foreign.Total, ru + foreign.Total);
+                string status = ru + foreign.Total < 10000000 ? "—" : new[]
+                {
+                    L("Tables312"),
+                    L("Tables313"),
+                    L("Tables314"),
+                    L("Tables315"),
+                    L("Dashboard82"),
+                    L("Tables316")
+                }[new[] { 10, 30, 50, 75, 95 }.Count(x => share >= x)];
+                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
+            });
+            var ranked = (history ? items.OrderByDescending(x => x.Key) : items.OrderByDescending(x => apps ? x.Foreign : x.Total)).Select((x, i) => x with { Rank = i + 1 }).ToArray();
+            leaders.Text = ranked.Length == 0 ? L("Charts28") : apps ? string.Join("      ", ranked.Where(x => x.Foreign > 0).Take(3).Select(x => x.Rank + "   " + x.Name + "   " + vm.Size(x.Foreign))) : "";
+            changing = true;
+            grid.ItemsSource = ranked.Where(x => (x.Name + " " + x.Key).Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            foreach (var s in sort)
+                grid.Items.SortDescriptions.Add(s);
+            grid.SelectedItem = ranked.FirstOrDefault(x => x.Key == selected);
+            changing = false;
+        }
+
+        grid.SelectionChanged += (_, _) =>
+        {
+            if (changing || grid.SelectedItem is not Entry entry)
+                return;
+            var rows = vm.Web.Where(r => KeyOf(r) == entry.Key).ToArray();
+            info.Children.Clear();
+            var groups = rows.GroupBy(r => r.At.Date).OrderBy(g => g.Key).ToArray();
+            info.Children.Add(Card(Text(entry.Name + "   ·   " + vm.Size(entry.Total), 18, Ink, true), Split(Ring(() => rows, 165, false), Plot([L("Dashboard64")], [groups.Select(g => g.SumV().Total / 1e6).ToArray()], 170, groups.Select(g => g.Key.ToString("dd.MM")).ToArray())), Text(string.Join("\n", rows.GroupBy(r => apps ? Country(r.K.Country) : AppName(r.K.App)).OrderByDescending(g => g.SumV().Total).Select(g => g.Key + "   ·   " + vm.Size(g.SumV().Total))))));
+        };
+        Refresh();
+        search.TextChanged += (_, _) => Refresh();
+        updates.Add(Refresh);
+        Add(Line(Text(L("Tables317")), search, Btn("CSV", () => Export(false)), Btn("JSON", () => Export(true))), leaders);
+        if (apps)
+            Add(Text(L("Tables318") + (o.Humor ? L("Tables319") : ""), 13, Muted));
+        Add(grid, Text(L("Tables320"), 12, Muted), info);
+        if (search.Text.Length > 0 && grid.Items.Count > 0)
+            grid.SelectedIndex = 0;
+    }
 }
