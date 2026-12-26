@@ -8,7 +8,7 @@ static class Program
             return Check.Run();
         if (args.Contains("--test"))
             return Tests.Run();
-        using var mutex = new Mutex(true, @"Local\RosTrafficMonitor.Main", out bool first);
+        using var mutex = new Mutex(true, args.Contains("--smoke") ? @"Local\RosTrafficMonitor.Smoke" : @"Local\RosTrafficMonitor.Main", out bool first);
         if (!first)
             return 0;
         bool smoke = args.Contains("--smoke");
@@ -58,5 +58,6 @@ static class Program
 
     }
 }
+
 
 

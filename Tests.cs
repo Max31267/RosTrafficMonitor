@@ -110,6 +110,22 @@ static class Tests
             Test(tariffs.Cost(monthly,jan,feb+1)==450,"monthly reset");
             Test(tariffs.Cost(monthly,feb,feb+1)==300,"cost allocation");
             Test(!new Options().Sounds,"sound opt in");
+            Test(Hostnames.Group("img.shop.example.co.uk").Name=="example.co.uk","suffix rules");
+            Test(Hostnames.Group("notgooglevideo.com").Name=="notgooglevideo.com","suffix boundary");
+            var sites=new SiteMeter();
+            for(int i=0;i<50;i++){
+                var flow=new Flow(IPAddress.Loopback,5000+i,IPAddress.Parse("203.0.113.1"),443,6);
+                sites.Add(new(flow,false,100,1,new("rr"+i+".googlevideo.com")),new(0,100),false);
+                sites.Add(new(flow,true,200,2),new(200,0),false);
+            }
+            sites.Publish(3);
+            Test(sites.Items.Single().Name=="YouTube"&&sites.Items.Single().Total.Total==15000,"50 CDN nodes, both directions");
+            Test(Hostnames.Group("d1.cloudfront.net")==Hostnames.Group("d2.cloudfront.net"),"CloudFront grouping");
+            sites.Clear();Test(sites.Items.Length==0,"forget session");
+            var dns=Convert.FromHexString("000000000000000000018180000100010000000003777777076578616D706C6503636F6D0000010001C00C000100010000003C0004CB007101");
+            var result=Hostnames.Inspect(dns,0,17,false,53,10);
+            Test(result?.Answers?.Single().Site.Name=="example.com" && result.Answers[0].Expiry==70,"DNS compressed answer");
+            Test(Hostnames.Inspect(dns[..30],0,17,false,53,10)==null,"truncated DNS");
             new Owners().Refresh();
             Test(true, "Windows IP Helper");
             File.WriteAllLines("tests.log", log);
@@ -123,4 +139,5 @@ static class Tests
         }
     }
 }
+
 

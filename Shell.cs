@@ -180,8 +180,8 @@ partial class Shell : Window
 
     int page;
     StackPanel body = new();
-    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278")];
-    string[] Pages => o.Humor ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284")] : NeutralPages;
+    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites")];
+    string[] Pages => o.Humor ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites")] : NeutralPages;
 
     string Debt => o.Humor ? L("Shell285") : L("Shell286");
 
@@ -302,8 +302,8 @@ partial class Shell : Window
         updates.Clear();
         vm.Update();
         var nav = Stack(Line(new Image { Source = Brand(), Width = 36, Height = 36, Margin = M(5) }, Stack(Text(L("Preferences156"), 21, Accent, true), Text(L("Desktop95"), 11, Muted))), Text(L("Shell287"), 11, Muted, true));
-        int[] icons = [0xe80f, 0xe71d, 0xe774, 0xe909, 0xe81c, 0xe9d2, 0xe9d9, 0xe734, 0xe9f9, 0xea8f, 0xe713];
-        for (int i = 0; i < Pages.Length; i++)
+        int[] icons = [0xe80f, 0xe71d, 0xe774, 0xe909, 0xe81c, 0xe9d2, 0xe9d9, 0xe734, 0xe9f9, 0xea8f, 0xe713, 0xe71b];
+        foreach (int i in new[]{0,1,2,11,3,4,5,6,7,8,9,10})
         {
             int id = i;
             var button = Btn("", () => Go(id));
@@ -399,6 +399,7 @@ partial class Shell : Window
             case 9:
                 Messages();
                 break;
+            case 11: SitesPage(); break;
             case 10:
                 Settings();
                 break;

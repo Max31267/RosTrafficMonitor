@@ -45,6 +45,7 @@ static class Check
                 Thread.Sleep(100);
             Thread.Sleep(1500);
             var h = engine.Current.History;
+            log.Add("DB-IP site bytes " + engine.Sites.Items.Where(x => x.Name=="db-ip.com").Sum(x=>x.Total.Total));
             log.Add($"OS {engine.Net.WindowsBytes} captured {engine.Net.Seen} ledger {h.SumV().Total} lost {engine.Net.Lost} dropped {engine.Net.Dropped} identified {h.Where(r => r.K.App != "").SumV().Total} countries {h.Select(r => r.K.Country).Distinct().Count()}");
             File.WriteAllLines("check.log", log);
             return h.SumV().Total == engine.Net.Seen ? 0 : 2;
@@ -56,3 +57,4 @@ static class Check
         }
     }
 }
+

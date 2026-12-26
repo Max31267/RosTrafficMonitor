@@ -24,7 +24,7 @@ partial class Shell
         }
 
         await Task.Delay(2500);
-        for (int i = 0; i <= 10; i++)
+        for (int i = 0; i <= 11; i++)
         {
             Go(i);
             UpdateLayout();
@@ -80,4 +80,5 @@ partial class Shell
         Quit();
     }
 }
+
 

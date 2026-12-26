@@ -1,0 +1,64 @@
+namespace RTN;
+partial class Shell
+{
+    void SitesPage()
+    {
+        var search=new TextBox { MinWidth=235, Margin=M(4) };
+        var grid=new DataGrid
+        {
+            IsReadOnly=true, AutoGenerateColumns=false, CanUserAddRows=false,
+            HeadersVisibility=DataGridHeadersVisibility.Column, RowHeight=42,
+            Height=440,Background=PanelBrush,Foreground=Ink,BorderThickness=M(0)
+        };
+        void Column(string title,string field,int width)
+        {
+            grid.Columns.Add(new DataGridTextColumn
+            {
+                Header=title,Binding=new System.Windows.Data.Binding(field),
+                SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=110
+            });
+        }
+        Column(L("SiteTitle"),"Title",22);
+        Column("CDN","Provider",17);
+        Column(L("SiteReceived"),"Down",14);
+        Column(L("SiteSent"),"Up",14);
+        Column(L("SiteTotal"),"Total",15);
+        Column(L("SiteSpeed"),"Rate",18);
+        var summary=Text("",19,Accent,true);
+        void Refresh()
+        {
+            var data=engine.Sites.Items;
+            long total=data.Sum(x=>x.Total.Total);
+            long known=data.Where(x=>x.Name!="").Sum(x=>x.Total.Total);
+            summary.Text=L("SiteSummary",vm.Size(total),Pct(Stats.Share(known,total)));
+            var sorting=grid.Items.SortDescriptions.ToArray();
+            var scroll=VisualTreeHelper.GetChildrenCount(grid)>0?FindScroll(grid):null;
+            double offset=scroll?.VerticalOffset??0;
+            grid.ItemsSource=data.OrderBy(x=>x.Name=="").ThenByDescending(x=>x.Total.Total)
+                .Select(x=>new {
+                    Title=x.Name==""?L("SiteUnknown"):x.Name,TitleSort=x.Name,
+                    Provider=x.Cdn==""?"—":x.Cdn,ProviderSort=x.Cdn,
+                    Down=vm.Size(x.Total.Down),DownSort=x.Total.Down,
+                    Up=vm.Size(x.Total.Up),UpSort=x.Total.Up,
+                    Total=vm.Size(x.Total.Total),TotalSort=x.Total.Total,
+                    Rate=vm.SpeedText(x.Speed.Total),RateSort=x.Speed.Total
+                }).Where(x=>(x.Title+" "+x.Provider).Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
+            foreach(var order in sorting)grid.Items.SortDescriptions.Add(order);
+            scroll?.ScrollToVerticalOffset(offset);
+        }
+        Refresh();updates.Add(Refresh);
+        search.TextChanged+=(_,_)=>Refresh();
+        Add(Card(summary,Text(L("SiteExplanation"),14,Muted)),
+            Line(Text(L("SiteFilter")),search,Btn(L("SiteClear"),()=>{
+                engine.ClearSites();Refresh();
+            })),grid,Text(L("SitePrivacy"),13,Muted));
+    }
+
+    static ScrollViewer? FindScroll(DependencyObject node)
+    {
+        if(node is ScrollViewer scroll)return scroll;
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(node);i++)
+            if(FindScroll(VisualTreeHelper.GetChild(node,i)) is {} result)return result;
+        return null;
+    }
+}

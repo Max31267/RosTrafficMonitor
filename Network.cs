@@ -8,7 +8,7 @@ using PacketDotNet;
 
 namespace RTN;
 readonly record struct Flow(IPAddress LocalIp, int Port, IPAddress Remote, int Peer, int Protocol);
-readonly record struct Frame(Flow Socket, bool Incoming, int Size, long Time);
+readonly record struct Frame(Flow Socket, bool Incoming, int Size, long Time, Hint? Info = null);
 static class Decoder
 {
     // A capture thread sees many consecutive packets for the same endpoints.
@@ -97,6 +97,11 @@ static class Decoder
         }
 
         frame = new(outbound ? new(src, a, dst, b, p) : new(dst, b, src, a, p), !outbound, len, time);
+        if (frame.Socket.Peer is 53 or 80 or 443 or 8443)
+        {
+            try { frame = frame with {Info=Hostnames.Inspect(data[..Math.Min(len,data.Length)],h,p,outbound,frame.Socket.Peer,time)}; }
+            catch (Exception) { /* Naming failures must not discard a valid IP frame. */ }
+        }
         return true;
     }
 
@@ -185,7 +190,7 @@ sealed class Network
                         var local = sets[n.Id];
                         try
                         {
-                            dev.Open(new DeviceConfiguration { Mode = DeviceModes.None, ReadTimeout = 250, Snaplen = 128 });
+                            dev.Open(new DeviceConfiguration { Mode = DeviceModes.None, ReadTimeout = 250, Snaplen = 2048 });
                             var link = dev.LinkType;
                             dev.OnPacketArrival += (_, e) =>
                             {

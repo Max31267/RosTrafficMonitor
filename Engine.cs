@@ -17,6 +17,8 @@ sealed class Engine : IDisposable
 {
     public readonly Network Net = new();
     public readonly Geo Geo = new();
+    public readonly SiteMeter Sites = new();
+    public void ClearSites(){lock(gate) Sites.Clear();}
     readonly Owners owners = new();
     readonly Options options;
     readonly CancellationTokenSource stop = new();
@@ -106,6 +108,8 @@ sealed class Engine : IDisposable
                     Key k = new(t, cc, name);
                     ledger[k] = changed[k] = ledger.GetValueOrDefault(k) + v;
                     second[k] = second.GetValueOrDefault(k) + v;
+                    try { Sites.Add(f,v,cc=="LAN"); }
+                    catch (Exception e) { Error=e.Message; }
                 }
             }
         });
@@ -166,6 +170,7 @@ sealed class Engine : IDisposable
         long now = Now;
         lock (gate)
         {
+            Sites.Publish(now);
             var rows = Rows(second);
             second.Clear();
             if (Net.Active && !Net.Paused && now - last is> 0 and <= 2)
@@ -256,6 +261,7 @@ sealed class Engine : IDisposable
             lock (gate)
             {
                 store.Reset();
+                Sites.Clear();
                 ledger.Clear();
                 peaks.Clear();
                 peakChanges.Clear();

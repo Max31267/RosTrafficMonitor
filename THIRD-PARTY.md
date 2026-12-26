@@ -14,3 +14,4 @@
 - Windows IP Helper — [таблица TCP](https://learn.microsoft.com/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable), [таблица UDP](https://learn.microsoft.com/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable), [интерфейсы](https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2).
 
 Лицензии сторонних компонентов сохраняют силу. Тексты, поставляемые в пакетах NuGet, скопированы в каталог licenses сборки.
+Для выделения домена используется локальная копия [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat), лицензия [MPL 2.0](https://mozilla.org/MPL/2.0/).
