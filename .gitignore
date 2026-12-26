@@ -1,0 +1,11 @@
+.sdk/
+*.zip
+bin/
+obj/
+out/
+*.user
+*.db*
+*.mmdb
+.vs/
+work/
+*.log
