@@ -13,11 +13,13 @@ partial class Shell
             Margin = M(7),
             Foreground = Ink
         };
-        check.Click += (_, _) => Safe(() =>
+        void Changed(object sender,RoutedEventArgs args) => Safe(() =>
         {
             save(check.IsChecked == true);
             o.Save();
         });
+        check.Checked+=Changed;
+        check.Unchecked+=Changed;
         return check;
     }
 

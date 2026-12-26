@@ -1,6 +1,16 @@
 namespace RTN;
 partial class Shell
 {
+    static IEnumerable<T> Descendants<T>(DependencyObject root) where T:DependencyObject
+    {
+        for(int i=0;i<VisualTreeHelper.GetChildrenCount(root);i++)
+        {
+            var child=VisualTreeHelper.GetChild(root,i);
+            if(child is T match)yield return match;
+            foreach(var next in Descendants<T>(child)) yield return next;
+        }
+    }
+
     public async Task Smoke()
     {
         Directory.CreateDirectory("work");
@@ -30,7 +40,31 @@ partial class Shell
             UpdateLayout();
             await Task.Delay(650);
             Pulse();UpdateLayout();await Task.Delay(130);
-            if (i != 11 && i != 1 && i != 4)
+            if(i is 0 or 1 or 2 or 4 or 11)
+            {
+                var expander=Descendants<Expander>(body).First(e=>e.Header?.ToString()?.StartsWith(L("FilterHeader"))==true);
+                expander.IsExpanded=true;
+                UpdateLayout();
+                var toggle=((WrapPanel)((StackPanel)expander.Content).Children[3]).Children.OfType<CheckBox>().Last();
+                var provider=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(toggle);
+                ((System.Windows.Automation.Provider.IToggleProvider)provider).Toggle();
+                UpdateLayout();
+                var key=i switch{0=>"overview",1=>"apps",2=>"countries",4=>"history",_=>"sites"};
+                if(Load<Options>("settings.json").Tables[key].Hidden.Count!=1)throw new Exception("Save "+key);
+                ((System.Windows.Automation.Provider.IToggleProvider)provider).Toggle();
+                if(Load<Options>("settings.json").Tables[key].Hidden.Count!=0)throw new Exception("Restore "+key);
+                if(i==1)
+                {
+                    var table=Descendants<DataGrid>(body).Single();
+                    var status=table.Columns.OfType<DataGridTextColumn>().Single(c=>c.SortMemberPath=="Status");
+                    var probe=new TextBlock {Style=status.ElementStyle,Text=L("Tables315"),FontSize=14};
+                    probe.Measure(new Size(status.MinWidth-32,double.PositiveInfinity));
+                    if(probe.DesiredSize.Height<35||!double.IsNaN(table.RowHeight))throw new Exception("Status wrapping");
+                }
+                expander.IsExpanded=false;
+                UpdateLayout();
+            }
+            if (i != 11 && i != 4)
             {
                 var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 bmp.Render(this);

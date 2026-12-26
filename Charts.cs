@@ -164,6 +164,8 @@ partial class Shell
         }
         upper.SizeChanged+=(_,_)=>Layout();Layout();Add(upper);
 
+        var prefs=PreferencesFor("overview");
+        var lines=new List<Grid>();
         Grid Breakdown(int i)
         {
             var row=new Grid();
@@ -186,7 +188,7 @@ partial class Shell
                 Cell(3,Live(()=>vm.Size(vm.Amount[i].Total),14,Ink,true));
                 Cell(4,Live(()=>i==3?"—":Pct(Stats.Share(vm.Amount[i].Total,vm.Total.Total)),14,Muted));
             }
-            row.Margin=new(0,4,0,4);
+            lines.Add(row);row.Margin=new(0,4,0,4);
             return row;
         }
         var ring=Ring(()=>vm.Web,180);
@@ -196,7 +198,28 @@ partial class Shell
         var breakdown=new DockPanel();
         breakdown.Children.Add(ring);breakdown.Children.Add(rows);
         breakdown.SizeChanged+=(_,_)=>DockPanel.SetDock(ring,breakdown.ActualWidth<820?Dock.Top:Dock.Left);
-        Add(Card(breakdown));
+        var fields=new List<(string,string,Action<bool>)>();
+        foreach(var (id,col) in new[]{("Received",1),("Sent",2),("All",3),("Share",4)})
+            fields.Add((id,L(id),visible=>{
+                foreach(var line in lines){
+                    line.ColumnDefinitions[col].Width=visible?new GridLength(col==4?.85:col==3?1.1:1.05,GridUnitType.Star):new GridLength(0);
+                    line.Children[col].Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+                }
+            }));
+        var empty=Text(L("NoMatches"),14,Muted);
+        rows.Children.Add(empty);
+        void FilterRows(){
+            int count=0;
+            for(int i=0;i<4;i++){
+                var v=vm.Amount[i];
+                bool show=prefs.Match(v.Down,v.Up,vm.Speed[i].Total,i!=2,i==1?v.Total:0);
+                if(show) count++;
+                lines[i+1].Visibility=show?Visibility.Visible:Visibility.Collapsed;
+            }
+            empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
+        }
+        updates.Add(FilterRows);
+        Add(Card(breakdown,Filters("overview",fields,FilterRows)));
         Border Top(bool apps)
         {
             var list=Stack(Ends(Text(L(apps?"Charts26":"Charts27"),17,Ink,true),Btn(L("More"),()=>Go(apps?1:2))));

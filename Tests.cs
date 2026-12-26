@@ -126,6 +126,15 @@ static class Tests
             var result=Hostnames.Inspect(dns,0,17,false,53,10);
             Test(result?.Answers?.Single().Site.Name=="example.com" && result.Answers[0].Expiry==70,"DNS compressed answer");
             Test(Hostnames.Inspect(dns[..30],0,17,false,53,10)==null,"truncated DNS");
+            var opt=new Options();
+            opt.Tables["apps"]=new TableFilter { Hidden=["Down","Cost"],Active=true,Minimum=2,Foreign=true };
+            opt.Tables["sites"]=new TableFilter { Cdn=true };
+            opt.Save();
+            var restored=Load<Options>("settings.json");
+            var filter=restored.Tables["apps"];
+            Test(filter.Hidden.SetEquals(["Down","Cost"]) && restored.Tables["sites"].Hidden.Count==0,"separate column sets restored");
+            Test(filter.Match(1000000,0,5,foreign:5)&&!filter.Match(999999,0,5,foreign:5)&&!filter.Match(1000000,0,0,foreign:5),"row filters restored");
+            Test(!restored.Tables["sites"].Match(1,0,0)&&restored.Tables["sites"].Match(1,0,0,cdn:true),"CDN setting restored");
             new Owners().Refresh();
             Test(true, "Windows IP Helper");
             File.WriteAllLines("tests.log", log);

@@ -37,6 +37,8 @@ partial class Shell
     void Table()
     {
         bool apps = page == 1, history = page == 4;
+        var tableKey=apps?"apps":history?"history":"countries";
+        var filter=PreferencesFor(tableKey);
         var search = new TextBox
         {
             Text = query,
@@ -60,13 +62,23 @@ partial class Shell
         };
         StyleTable(grid);
         grid.ColumnWidth=new DataGridLength(1,DataGridLengthUnitType.Star);
-        void Col(string title, string prop, string? format = null) => grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(prop) { StringFormat = format }, SortMemberPath = prop, MinWidth = prop=="Name"?155:prop=="Status"?220:prop is "Rank" or "Key"?54:102 });
+        void Col(string title,string prop,string? format=null)
+        {
+            var c=new DataGridTextColumn{Header=title,Binding=new Binding(prop){StringFormat=format},SortMemberPath=prop,
+                MinWidth=prop switch {"Name"=>180,"Status"=>248,"Rank" or "Key"=>60,"Partners"=>132,_=>108}};
+            if(prop is "Name" or "Status" or "Partners") c.ElementStyle=Wrapped(prop);
+            grid.Columns.Add(c);
+        }
         if (!history)
         {
             var img = new FrameworkElementFactory(typeof(Image));
             img.SetBinding(Image.SourceProperty, new Binding("Icon"));
             img.SetValue(WidthProperty, 22d);
-            grid.Columns.Add(new DataGridTemplateColumn { CellTemplate = new DataTemplate { VisualTree = img } });
+            img.SetValue(HeightProperty,22d);
+            img.SetValue(Image.StretchProperty,Stretch.Uniform);
+            img.SetValue(HorizontalAlignmentProperty,HorizontalAlignment.Center);
+            img.SetValue(VerticalAlignmentProperty,VerticalAlignment.Center);
+            grid.Columns.Add(new DataGridTemplateColumn { MinWidth=60, CanUserResize=false, CellTemplate = new DataTemplate { VisualTree = img } });
         }
 
         if (apps)
@@ -76,6 +88,7 @@ partial class Shell
             Col(L("Tables301"), "Key");
         if (apps)
         {
+            if(o.Humor) Col(L("Tables311"),"Status");
             Col(L("Tables302"), "Foreign", "N0");
             Col(L("Tables303"), "Ru", "N0");
             Col(L("Tables304"), "Unknown", "N0");
@@ -96,12 +109,11 @@ partial class Shell
         {
             Col("≈ ₽", "Cost", "N4");
             Col(L("Shell272"), "Partners");
-            if (o.Humor)
-                Col(L("Tables311"), "Status");
+
         }
 
-        grid.Columns[0].Width=new DataGridLength(history?160:38);
-        if(apps)grid.Columns[1].Width=new DataGridLength(54);
+        grid.Columns[0].Width=new DataGridLength(history?180:60);
+        if(apps)grid.Columns[1].Width=new DataGridLength(60);
         if(!history)grid.FrozenColumnCount=apps?3:2;
         var info = Stack();
         bool changing = false;
@@ -130,17 +142,21 @@ partial class Shell
                 }[new[] { 10, 30, 50, 75, 95 }.Count(x => share >= x)];
                 return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
             });
+            items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)
+                && (x.Name+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase));
             var ranked = (history ? items.OrderByDescending(x => x.Key) : items.OrderByDescending(x => apps ? x.Foreign : x.Total)).Select((x, i) => x with { Rank = i + 1 }).ToArray();
             leaders.Text = ranked.Length == 0 ? L("Charts28") : apps ? string.Join("      ", ranked.Where(x => x.Foreign > 0).Take(3).Select(x => x.Rank + "   " + x.Name + "   " + vm.Size(x.Foreign))) : "";
             leaders.Visibility=string.IsNullOrEmpty(leaders.Text)?Visibility.Collapsed:Visibility.Visible;
             var scroll=FindScroll(grid);
-            double offset=scroll?.VerticalOffset??0;
+            double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;
             changing = true;
-            grid.ItemsSource = ranked.Where(x => (x.Name + " " + x.Key).Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            grid.ItemsSource = ranked;
             foreach (var s in sort)
                 grid.Items.SortDescriptions.Add(s);
             grid.SelectedItem = ranked.FirstOrDefault(x => x.Key == selected);
+            if(grid.SelectedItem==null)info.Children.Clear();
             scroll?.ScrollToVerticalOffset(offset);
+            scroll?.ScrollToHorizontalOffset(horizontal);
             changing = false;
         }
 
@@ -159,7 +175,7 @@ partial class Shell
         Add(Ends(Line(Glyph(0xe721,Muted),Text(L("Tables317")), search),Line(Btn("CSV", () => Export(false)), Btn("JSON", () => Export(true)))), leaders);
         if (apps)
             Add(Text(L("Tables318") + (o.Humor ? L("Tables319") : ""), 13, Muted));
-        Add(WithEmptyState(grid), Text(L("Tables320"), 12, Muted), info);
+        Add(GridFilters(grid,tableKey,Refresh,search),WithEmptyState(grid), Text(L("Tables320"), 12, Muted), info);
         if (search.Text.Length > 0 && grid.Items.Count > 0)
             grid.SelectedIndex = 0;
     }

@@ -346,7 +346,7 @@ partial class Shell : Window
     void StyleTable(DataGrid grid)
     {
         grid.Margin=M(6);
-        grid.RowHeight=44;grid.ColumnWidth=new DataGridLength(1,DataGridLengthUnitType.Star);
+        grid.RowHeight=double.NaN;grid.MinRowHeight=46;grid.HorizontalScrollBarVisibility=ScrollBarVisibility.Auto;grid.ColumnWidth=new DataGridLength(1,DataGridLengthUnitType.Star);
         grid.RowBackground=PanelBrush;
         grid.AlternatingRowBackground=B(o.Light?"#F6F9F9":"#24292C");
         grid.GridLinesVisibility=DataGridGridLinesVisibility.Horizontal;

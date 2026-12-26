@@ -43,6 +43,7 @@ static class Stats
 
 sealed class Options
 {
+    public Dictionary<string,TableFilter> Tables { get; set; } = new();
     public bool Humor { get; set; } = true;
     public bool Light { get; set; }
     public bool Binary { get; set; }

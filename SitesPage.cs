@@ -3,6 +3,7 @@ partial class Shell
 {
     void SitesPage()
     {
+        var filter=PreferencesFor("sites");
         var search=new TextBox { MinWidth=235, Margin=M(4) };
         var grid=new DataGrid
         {
@@ -15,7 +16,7 @@ partial class Shell
         {
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header=title,Binding=new System.Windows.Data.Binding(field),
+                Header=title,ElementStyle=Wrapped(field),Binding=new System.Windows.Data.Binding(field),
                 SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=110
             });
         }
@@ -34,8 +35,8 @@ partial class Shell
             summary.Text=L("SiteSummary",vm.Size(total),Pct(Stats.Share(known,total)));
             var sorting=grid.Items.SortDescriptions.ToArray();
             var scroll=VisualTreeHelper.GetChildrenCount(grid)>0?FindScroll(grid):null;
-            double offset=scroll?.VerticalOffset??0;
-            grid.ItemsSource=data.OrderBy(x=>x.Name=="").ThenByDescending(x=>x.Total.Total)
+            double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;
+            grid.ItemsSource=data.Where(x=>filter.Match(x.Total.Down,x.Total.Up,x.Speed.Total,x.Name!="",cdn:x.Cdn!="")).OrderBy(x=>x.Name=="").ThenByDescending(x=>x.Total.Total)
                 .Select(x=>new {
                     Title=x.Name==""?L("SiteUnknown"):x.Name,TitleSort=x.Name,
                     Provider=x.Cdn==""?"—":x.Cdn,ProviderSort=x.Cdn,
@@ -46,13 +47,14 @@ partial class Shell
                 }).Where(x=>(x.Title+" "+x.Provider).Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
             foreach(var order in sorting)grid.Items.SortDescriptions.Add(order);
             scroll?.ScrollToVerticalOffset(offset);
+            scroll?.ScrollToHorizontalOffset(horizontal);
         }
         Refresh();updates.Add(Refresh);
         search.TextChanged+=(_,_)=>Refresh();
         Add(summary,Text(L("SiteExplanation"),14,Muted),Divider(),
             Line(Text(L("SiteFilter")),search,Btn(L("SiteClear"),()=>{
                 engine.ClearSites();Refresh();
-            })),WithEmptyState(grid),Text(L("SitePrivacy"),13,Muted));
+            })),GridFilters(grid,"sites",Refresh,search),WithEmptyState(grid),Text(L("SitePrivacy"),13,Muted));
     }
 
     static ScrollViewer? FindScroll(DependencyObject node)
