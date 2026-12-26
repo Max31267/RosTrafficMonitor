@@ -58,7 +58,9 @@ partial class Shell
             RowHeight = 38,
             BorderThickness = M(0)
         };
-        void Col(string title, string prop, string? format = null) => grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(prop) { StringFormat = format }, SortMemberPath = prop, MinWidth = 70 });
+        StyleTable(grid);
+        grid.ColumnWidth=new DataGridLength(1,DataGridLengthUnitType.Star);
+        void Col(string title, string prop, string? format = null) => grid.Columns.Add(new DataGridTextColumn { Header = title, Binding = new Binding(prop) { StringFormat = format }, SortMemberPath = prop, MinWidth = prop=="Name"?155:prop=="Status"?220:prop is "Rank" or "Key"?54:102 });
         if (!history)
         {
             var img = new FrameworkElementFactory(typeof(Image));
@@ -88,8 +90,8 @@ partial class Shell
         var bar = new FrameworkElementFactory(typeof(ProgressBar));
         bar.SetBinding(ProgressBar.ValueProperty, new Binding("Share"));
         bar.SetValue(HeightProperty, 6d);
-        bar.SetValue(WidthProperty, 84d);
-        grid.Columns.Add(new DataGridTemplateColumn { Header = "%", CellTemplate = new DataTemplate { VisualTree = bar } });
+        bar.SetValue(WidthProperty, 84d);bar.SetValue(Control.ForegroundProperty,Accent);
+        grid.Columns.Add(new DataGridTemplateColumn { Header = "", CellTemplate = new DataTemplate { VisualTree = bar } });
         if (apps)
         {
             Col("≈ ₽", "Cost", "N4");
@@ -98,6 +100,9 @@ partial class Shell
                 Col(L("Tables311"), "Status");
         }
 
+        grid.Columns[0].Width=new DataGridLength(history?160:38);
+        if(apps)grid.Columns[1].Width=new DataGridLength(54);
+        if(!history)grid.FrozenColumnCount=apps?3:2;
         var info = Stack();
         bool changing = false;
         string KeyOf(Row r) => apps ? r.K.App : history ? r.At.ToString("yyyy-MM-dd HH:00") : r.K.Country;
@@ -127,11 +132,15 @@ partial class Shell
             });
             var ranked = (history ? items.OrderByDescending(x => x.Key) : items.OrderByDescending(x => apps ? x.Foreign : x.Total)).Select((x, i) => x with { Rank = i + 1 }).ToArray();
             leaders.Text = ranked.Length == 0 ? L("Charts28") : apps ? string.Join("      ", ranked.Where(x => x.Foreign > 0).Take(3).Select(x => x.Rank + "   " + x.Name + "   " + vm.Size(x.Foreign))) : "";
+            leaders.Visibility=string.IsNullOrEmpty(leaders.Text)?Visibility.Collapsed:Visibility.Visible;
+            var scroll=FindScroll(grid);
+            double offset=scroll?.VerticalOffset??0;
             changing = true;
             grid.ItemsSource = ranked.Where(x => (x.Name + " " + x.Key).Contains(search.Text, StringComparison.CurrentCultureIgnoreCase)).ToArray();
             foreach (var s in sort)
                 grid.Items.SortDescriptions.Add(s);
             grid.SelectedItem = ranked.FirstOrDefault(x => x.Key == selected);
+            scroll?.ScrollToVerticalOffset(offset);
             changing = false;
         }
 
@@ -147,10 +156,10 @@ partial class Shell
         Refresh();
         search.TextChanged += (_, _) => Refresh();
         updates.Add(Refresh);
-        Add(Line(Text(L("Tables317")), search, Btn("CSV", () => Export(false)), Btn("JSON", () => Export(true))), leaders);
+        Add(Ends(Line(Glyph(0xe721,Muted),Text(L("Tables317")), search),Line(Btn("CSV", () => Export(false)), Btn("JSON", () => Export(true)))), leaders);
         if (apps)
             Add(Text(L("Tables318") + (o.Humor ? L("Tables319") : ""), 13, Muted));
-        Add(grid, Text(L("Tables320"), 12, Muted), info);
+        Add(WithEmptyState(grid), Text(L("Tables320"), 12, Muted), info);
         if (search.Text.Length > 0 && grid.Items.Count > 0)
             grid.SelectedIndex = 0;
     }

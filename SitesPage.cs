@@ -10,6 +10,7 @@ partial class Shell
             HeadersVisibility=DataGridHeadersVisibility.Column, RowHeight=42,
             Height=440,Background=PanelBrush,Foreground=Ink,BorderThickness=M(0)
         };
+        StyleTable(grid);
         void Column(string title,string field,int width)
         {
             grid.Columns.Add(new DataGridTextColumn
@@ -48,10 +49,10 @@ partial class Shell
         }
         Refresh();updates.Add(Refresh);
         search.TextChanged+=(_,_)=>Refresh();
-        Add(Card(summary,Text(L("SiteExplanation"),14,Muted)),
+        Add(summary,Text(L("SiteExplanation"),14,Muted),Divider(),
             Line(Text(L("SiteFilter")),search,Btn(L("SiteClear"),()=>{
                 engine.ClearSites();Refresh();
-            })),grid,Text(L("SitePrivacy"),13,Muted));
+            })),WithEmptyState(grid),Text(L("SitePrivacy"),13,Muted));
     }
 
     static ScrollViewer? FindScroll(DependencyObject node)

@@ -46,7 +46,9 @@ partial class Shell
                 MessageBox.Show(L("Preferences115") + title + "»");
             }
         };
-        return Stack(Text(title, 12, Muted), box);
+        var field=Stack(Text(title,13,Muted),box);
+        field.Width=196;field.HorizontalAlignment=HorizontalAlignment.Left;
+        return field;
     }
 
     static decimal Number(string s, decimal min = 0, decimal max = 1_000_000_000)
@@ -119,7 +121,7 @@ partial class Shell
             Number(part, 1, 10000);
         o.Thresholds = s;
     }), Field(L("Preferences140"), o.Bell, s => o.Bell = Number(s, .01m))));
-    Border Appearance(bool wizard) => Card(Text(L("Preferences141"), 18, Ink, true), Line(Flag(L("Preferences142"), o.Light, v =>
+    Border Appearance(bool wizard) => Card(Text(L("Preferences141"), 18, Ink, true), Divider(), Stack(Flag(L("Preferences142"), o.Light, v =>
     {
         o.Light = v;
         Theme();
@@ -136,9 +138,19 @@ partial class Shell
     void Wizard(int step)
     {
         updates.Clear();
-        var panel = Stack(new Image { Source = Brand(), Height = 78, HorizontalAlignment = HorizontalAlignment.Left, Margin = M(10) }, Text(L("Desktop95"), 32, Ink, true), Text(L("Preferences145") + (step + 1) + L("Preferences146"), 15, Accent));
-        panel.MaxWidth = 920;
-        panel.Margin = M(28);
+        string[] titles=[L("Network"),L("Geo"),L("Tariff"),L("Look")];
+        var steps=Stack(Line(new Image{Source=Brand(),Width=44,Height=44,Margin=M(5)},Text(L("Preferences156"),23,Ink,true)),
+            Text(L("Desktop95"),16,Ink,true),Divider());
+        for(int i=0;i<4;i++)
+        {
+            var label=Text((i+1).ToString("00")+"     "+titles[i],16,i==step?Accent:Muted,i==step);
+            label.Margin=new(6,14,0,14);
+            steps.Children.Add(label);
+        }
+        var panel=Stack(Text(L("Preferences145")+(step+1)+L("Preferences146"),13,Muted),
+            Text(titles[step],30,Ink,true));
+        panel.MaxWidth=860;
+        panel.Margin=M(28);
         if (step == 0 && !Network.Installed)
             panel.Children.Add(Driver());
         panel.Children.Add(step switch
@@ -163,19 +175,29 @@ partial class Shell
             }
         }, true));
         panel.Children.Add(buttons);
-        Content = new ScrollViewer
-        {
-            Content = panel,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
-        };
+        buttons.HorizontalAlignment=HorizontalAlignment.Right;
+        Content=Row(new Border{Background=Rail,Padding=new(20,36,16,20),Width=234,Child=steps},
+            new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
         Fade(panel);
     }
 
+    int settingsTab;
     void Settings()
     {
         const string path = @"Software\Microsoft\Windows\CurrentVersion\Run";
         using var key = Registry.CurrentUser.OpenSubKey(path);
-        Add(Appearance(false), Card(Flag(L("Preferences150"), key?.GetValue("RosTrafficMonitor") != null, on =>
+        var choices=Line();
+        string[] sections=[L("General"),L("Network"),L("Geo"),L("Desktop93"),L("Diagnostics")];
+        for(int i=0;i<sections.Length;i++){
+            int tab=i;
+            choices.Children.Add(Btn(sections[i],()=>{settingsTab=tab;Go(10);},i==settingsTab));
+        }
+        Add(choices,Divider());
+        if(settingsTab==1){if(!Network.Installed)Add(Driver());Add(Adapters());return;}
+        if(settingsTab==2){Add(Database());return;}
+        if(settingsTab==3){Add(WidgetOptions());return;}
+        if(settingsTab==0){
+        Add(Split(Appearance(false), Card(Text(L("Data"),18,Ink,true),Divider(),Flag(L("Preferences150"), key?.GetValue("RosTrafficMonitor") != null, on =>
         {
             using var k = Registry.CurrentUser.CreateSubKey(path);
             if (on)
@@ -191,10 +213,11 @@ partial class Shell
                 state.Save();
                 Go(0);
             }
-        }))));
-        if (!Network.Installed)
-            Add(Driver());
-        Add(Adapters(), Database(), WidgetOptions(), Card(Text(L("Preferences157"), 18), Live(() => L("Preferences158", engine.Net.Queue.Reader.Count, engine.Net.Lost, engine.Net.Dropped)), Live(() => L("Preferences159", vm.Size(engine.Net.Seen), vm.Size(engine.Net.WindowsBytes), vm.Size(Environment.WorkingSet))), Text(L("Preferences160"), 13, Muted), Btn(L("Preferences161"), () => OpenUrl(Home)), Btn(L("Preferences162"), Quit)));
+        }))),.8));
+        return;
+        }
+        if(!Network.Installed)Add(Driver());
+        Add(Card(Text(L("Preferences157"), 18), Live(() => L("Preferences158", engine.Net.Queue.Reader.Count, engine.Net.Lost, engine.Net.Dropped)), Live(() => L("Preferences159", vm.Size(engine.Net.Seen), vm.Size(engine.Net.WindowsBytes), vm.Size(Environment.WorkingSet))), Text(L("Preferences160"), 13, Muted), Btn(L("Preferences161"), () => OpenUrl(Home)), Btn(L("Preferences162"), Quit)));
     }
 
     void Export(bool json)

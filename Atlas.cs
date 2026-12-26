@@ -73,7 +73,7 @@ partial class Shell
         };
         var host = new Grid
         {
-            Height = 470,
+            Height = Math.Clamp(ActualHeight*.55,340,660),
             ClipToBounds = true,
             Background = world.Background
         };
@@ -189,7 +189,9 @@ partial class Shell
         {
             direction = i;
             Refresh();
-        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => Go(3))), host, Line(Text(L("Atlas7"), 13, Muted), Text(L("Atlas8"), 13, Accent), Text(L("Atlas9"), 13, Muted)), Text(L("Atlas10"), 13, Muted), Line(Field(L("Atlas11"), o.Lat, s => o.Lat = (double)Number(s, -90, 90)), Field(L("Atlas12"), o.Lon, s => o.Lon = (double)Number(s, -180, 180))), Text("Natural Earth • 1:110m", 11, Muted));
+        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => Go(3))), new Border{Child=host,Margin=M(5),BorderBrush=Rule,BorderThickness=M(1)},
+            Line(Text(L("Atlas7"),13,Muted),new Border{Width=180,Height=9,Margin=M(8),
+                Background=new LinearGradientBrush(Color.FromRgb(30,52,80),Color.FromRgb(52,220,183),0)},Text(L("Atlas8"),13,Accent),Text(L("Atlas9"),13,Muted)), Text(L("Atlas10"), 13, Muted), Line(Field(L("Atlas11"), o.Lat, s => o.Lat = (double)Number(s, -90, 90)), Field(L("Atlas12"), o.Lon, s => o.Lon = (double)Number(s, -180, 180))), Text("Natural Earth • 1:110m", 11, Muted));
     }
 }
 

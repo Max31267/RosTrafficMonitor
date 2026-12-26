@@ -144,13 +144,17 @@ partial class Shell
         var p = o.Positions.GetValueOrDefault(screen.DeviceName, [area.Right - 345d, area.Top + 30d]);
         var main = Text("", 15, B(o.Tint), true);
         var detail = Text("", 13, Brushes.White);
-        var panel = Stack(main, detail);
+        var transfer = Text("",18,Brushes.White,true);
+        var panel = Stack(main, transfer, detail);
+        detail.Foreground=B("#B9C9C8");
+        detail.LineHeight=21;
+        if(o.Widget==0) detail.Visibility=Visibility.Collapsed;
         var actions = new List<Action>();
         int before = updates.Count;
         if (o.Widget == 2)
         {
             var ring = Ring(() => vm.Web, 108);
-            ((TextBlock)ring.Children[1]).Foreground = Brushes.White;
+            ((TextBlock)ring.Children[1]).Foreground=Ink;
             var graph = Plot([L("Desktop111")], [[]], 95);
             panel.Children.Add(Split(ring, graph));
             actions.Add(() => ((LiveChartsCore.SkiaSharpView.LineSeries<double>)graph.Series.First()).Values = vm.S.Seconds.TakeLast(60).Select(s => s.Values.Take(3).Sum(v => v.Total) / 125000d).ToArray());
@@ -159,7 +163,8 @@ partial class Shell
         }
 
         var box = Card(panel);
-        box.Background = B("#111C2E");
+        box.Background = B("#161B1D");
+        box.BorderBrush=B(o.Tint);box.Padding=M(12);box.BorderThickness=new Thickness(3,0,0,0);
         box.LayoutTransform = new ScaleTransform(o.Zoom, o.Zoom);
         var w = widget = new Window
         {
@@ -173,11 +178,13 @@ partial class Shell
             SizeToContent = SizeToContent.WidthAndHeight,
             Content = box
         };
-        box.Width = 320;
+        box.Width = o.Widget==0?272:336;
         renderWidget = () =>
         {
             main.Text = L("Desktop112", Pct(Stats.Share(vm.Amount[1].Total, vm.Total.Total)), vm.Cost);
-            detail.Text = o.Widget == 0 ? vm.SpeedText(vm.Rate.Total) : vm.Both(vm.Rate) + "\nRU " + vm.Size(vm.Amount[0].Total) + "   /   " + vm.Size(vm.Amount[1].Total) + L("Desktop113", vm.Remaining) + (o.Widget == 2 ? L("Desktop114") + Pct(vm.Web.Index()) + "  ·  " + vm.Eta(vm.Remaining, vm.Average) : "");
+            transfer.Text=o.Widget==0?vm.SpeedText(vm.Rate.Total):vm.Both(vm.Rate);
+            transfer.FontSize=o.Widget==0?20:14;
+            detail.Text = "RU " + vm.Size(vm.Amount[0].Total) + "   /   " + vm.Size(vm.Amount[1].Total) + L("Desktop113", vm.Remaining) + (o.Widget == 2 ? L("Desktop114") + Pct(vm.Web.Index()) + "  ·  " + vm.Eta(vm.Remaining, vm.Average) : "");
             foreach (var a in actions)
                 a();
         };

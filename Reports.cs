@@ -24,16 +24,25 @@ partial class Shell
     Grid Poster(int i, int w, int h)
     {
         var slideData = Slides()[i];
-        var bg = new LinearGradientBrush(Color.FromRgb(14, 24, 44), ((SolidColorBrush)B(colors[i % 4])).Color, 125);
-        bg.GradientStops.Insert(1, new GradientStop(Color.FromRgb(23, 43, 65), .74));
+        var bg=B("#13191C");
         var g = new Grid
         {
             Width = w,
             Height = h,
             Background = bg
         };
-        var s = Stack(Text(L("Reports173") + (i + 1).ToString("00") + "    •    14", 32, Brushes.White, true), Text((vm.Begin == 0 ? L("Charts38") : Local(vm.Begin).ToString("d")) + "   —   " + Local(vm.Until - 1).ToString("d"), 30, Brushes.LightGray), Text("\n" + slideData.Item1, 52, Brushes.White), Text(slideData.Item2, Math.Min(120, w * 1.35 / Math.Max(1, slideData.Item2.Length)), B(colors[i % 4]), true), Text(L("Reports174"), 24, Brushes.White));
-        s.Margin = M(80);
+        var motif=new Canvas{Width=w,Height=h,ClipToBounds=true};
+        for(int j=0;j<14;j++)
+        {
+            double radius=Math.Min(w,h)*(.19+j*.03);
+            var circle=new System.Windows.Shapes.Ellipse{Width=radius*2,Height=radius*2,Stroke=B(colors[i%4]),
+                StrokeThickness=j==i?10:2,Opacity=j==i?.65:.16};
+            Canvas.SetLeft(circle,w-radius);Canvas.SetTop(circle,h-radius);
+            motif.Children.Add(circle);
+        }
+        g.Children.Add(motif);
+        var s = Stack(new Image{Source=Brand(),Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,0,0,36)},Text(L("Reports173") + (i + 1).ToString("00") + "    •    14", 32, Brushes.White, true), Text((vm.Begin == 0 ? L("Charts38") : Local(vm.Begin).ToString("d")) + "   —   " + Local(vm.Until - 1).ToString("d"), 30, Brushes.LightGray), Text("\n" + slideData.Item1, 52, Brushes.White), Text(slideData.Item2, Math.Min(120, w * 1.35 / Math.Max(1, slideData.Item2.Length)), B(colors[i % 4]), true), Text(L("Reports174"), 24, Brushes.White));
+        s.Margin = new Thickness(80,40,120,40);
         s.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(s);
         return g;

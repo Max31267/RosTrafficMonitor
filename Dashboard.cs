@@ -91,7 +91,13 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             return L("Dashboard79");
         try
         {
-            return new RegionInfo(code).DisplayName;
+            if (CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="ru")
+                {
+                    var key="Region"+code;
+                    var localized=L(key);
+                    if(localized!=key)return localized;
+                }
+                return new RegionInfo(code).DisplayName;
         }
         catch
         {

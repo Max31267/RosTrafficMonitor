@@ -29,8 +29,8 @@ partial class Shell
             Go(i);
             UpdateLayout();
             await Task.Delay(650);
-            Pulse();
-            if (i == 0 || i == 3 || i == 6 || i == 10)
+            Pulse();UpdateLayout();await Task.Delay(130);
+            if (i != 11 && i != 1 && i != 4)
             {
                 var bmp = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth, (int)ActualHeight, 96, 96, PixelFormats.Pbgra32);
                 bmp.Render(this);
@@ -43,10 +43,21 @@ partial class Shell
             File.AppendAllText("smoke.log", i + " OK\n");
         }
 
+        for(settingsTab=0;settingsTab<5;settingsTab++){Go(10);UpdateLayout();await Task.Delay(120);}
+        settingsTab=0;
+        Width=940;
+        o.Humor=false;
         o.Light = true;
         Theme();
         Go(0);
         await Task.Delay(1500);
+        var small = new System.Windows.Media.Imaging.RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);
+        small.Render(this);
+        var file = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        file.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(small));
+        using(var target=File.Create("work/view12.png"))file.Save(target);
+        for(int i=0;i<=11;i++){Go(i);UpdateLayout();await Task.Delay(150);}
+        File.AppendAllText("smoke.log","Light / narrow / neutral / settings OK\n");
         foreach (int i in new[]
         {
             0,
