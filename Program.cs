@@ -5,6 +5,7 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Contains("--layout-test"))return Shell.LayoutTest(args);
         if (args.Contains("--check"))
             return Check.Run();
         if (args.Contains("--test"))

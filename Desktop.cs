@@ -82,7 +82,7 @@ partial class Shell
     {
         quitting = true;
         timer.Stop();
-        vm.Release();
+        ReleasePage();
         tray.ContextMenuStrip?.Dispose();
         tray.Icon?.Dispose();
         tray.Dispose();
@@ -112,6 +112,27 @@ partial class Shell
             notifications.Evaluate(vm,o,state,Notice,o.Sounds && Full());
             if (before!=state.Won.Count && page==7 && IsVisible) Go(7);
         }
+    }
+
+    Border WidgetPreview()
+    {
+        var label=Live(()=>L("Desktop112",Pct(Stats.Share(vm.S.Totals.Today.Abroad.Total,vm.S.Totals.Today.Web.Total)),vm.Cost),16,B(o.Tint),true);
+        var speed=Live(()=>o.Widget==0?vm.SpeedText(vm.Rate.Total):vm.Both(vm.Rate),15,Brushes.White,true);
+        var details=Live(()=>o.Widget==0?"":L("WidgetDemo")+"  ·  "+vm.Size(vm.S.Totals.Today.Web.Total),13,Brushes.LightGray);
+        var box=Card(label,speed,details);
+        box.Background=B("#141D24");
+        box.BorderThickness=new(3,1,1,1);
+        string previous="";
+        void Preview()
+        {
+            if(previous!=o.Tint) {label.Foreground=box.BorderBrush=B(o.Tint);previous=o.Tint;}
+            box.Opacity=o.Opacity;
+            details.Visibility=o.Widget==0?Visibility.Collapsed:Visibility.Visible;
+        }
+        Preview();updates.Add(Preview);
+        var preview=Card(Text(L("WidgetPreview"),18,Ink,true),Divider(),box,Text(L("Desktop99"),13,Muted));
+        preview.VerticalAlignment=VerticalAlignment.Top;
+        return preview;
     }
 
     Border WidgetOptions() => Card(Text(L("Desktop97") + (hot ? Keys[o.Shortcut] : L("Desktop98")), 18), Text(L("Desktop99"), 12, Muted), Line(Pick(Keys,o.Shortcut,i=>{
@@ -147,7 +168,8 @@ partial class Shell
         var main = Text("", 15, B(o.Tint), true);
         var detail = Text("", 13, Brushes.White);
         var transfer = Text("",18,Brushes.White,true);
-        var panel = Stack(main, transfer, detail);
+        var liveDot=new System.Windows.Shapes.Ellipse{Width=7,Height=7,Margin=new(5,0,5,0),Fill=B(o.Tint)};
+        var panel = Stack(Row(liveDot,main),transfer,detail);
         detail.Foreground=B("#B9C9C8");
         detail.LineHeight=21;
         if(o.Widget==0) detail.Visibility=Visibility.Collapsed;
@@ -156,7 +178,7 @@ partial class Shell
         if (o.Widget == 2)
         {
             var ring = Ring(() => vm.S.Totals.Today.Rows(vm.S.Time)[..3], 108);
-            ((TextBlock)ring.Children[1]).Foreground=Ink;
+            ((TextBlock)ring.Children[1]).Foreground=Brushes.White;
             var graph = Plot([L("Desktop111")], [[]], 95);
             panel.Children.Add(Split(ring, graph));
             actions.Add(() => graph.Set([vm.S.Line.Recent(vm.S.Time-59)
@@ -166,8 +188,8 @@ partial class Shell
         }
 
         var box = Card(panel);
-        box.Background = B("#161B1D");
-        box.BorderBrush=B(o.Tint);box.Padding=M(12);box.BorderThickness=new Thickness(3,0,0,0);
+        box.Background = B("#141D24");
+        box.BorderBrush=B(o.Tint);box.Padding=M(12);box.BorderThickness=new Thickness(3,1,1,1);
         box.LayoutTransform = new ScaleTransform(o.Zoom, o.Zoom);
         var w = widget = new Window
         {
@@ -185,6 +207,7 @@ partial class Shell
         renderWidget = () =>
         {
             var day=vm.S.Totals.Today;
+            liveDot.Fill=engine.Net.Active&&!engine.Net.Paused?main.Foreground:Brushes.Gray;
             main.Text = L("Desktop112", Pct(Stats.Share(day.Abroad.Total, day.Web.Total)), vm.Cost);
             transfer.Text=o.Widget==0?vm.SpeedText(vm.Rate.Total):vm.Both(vm.Rate);
             transfer.FontSize=o.Widget==0?20:14;

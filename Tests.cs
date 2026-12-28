@@ -151,6 +151,21 @@ static class Tests
             new Owners().Refresh();
             Test(true, "Windows IP Helper");
             MaintenanceTests.Run(Test);
+            var old=JsonSerializer.Deserialize<Options>("{\"Tables\":{\"apps\":{\"Hidden\":[\"Ru\"],\"Active\":true}}}")!;
+            Test(old.Flags && !old.Compact && old.Tables["apps"].Fit && old.Tables["apps"].Hidden.Contains("Ru"),"0.10.2 preferences compatible");
+            Test(TableExport.Csv("=demo")=="\"'=demo\"" && TableExport.Csv("a;\"b")=="\"a;\"\"b\"","CSV quoting and formula protection");
+            var output=FileAt("view.json");
+            TableExport.Write(output,true,["Name","Total"],[new() {["Name"]="Мой тест",["Total"]=5_000_000_000L}]);
+            using var json=JsonDocument.Parse(File.ReadAllText(output));
+            Test(json.RootElement[0].GetProperty("Total").GetInt64()==5_000_000_000L,"JSON uses exact bytes");
+            using(var db=new Store())
+            {
+                db.Reset();
+                db.Write(new(){[new(10,"RU","A")]=new(100,0),[new(20,"US","B")]=new(40,0)},new());
+                Row[] hot=[new(new(20,"US","B"),new(90,0)),new(new(30,"LAN","C"),new(80,0))];
+                Test(TableExport.Range(db,20,hot,10,30).SumV().Total==190,"period export excludes end and superseded checkpoint");
+                Test(TableExport.Range(db,20,hot,0,long.MaxValue).SumV().Total==270,"archive includes LAN exactly once");
+            }
             File.WriteAllLines("tests.log", log);
             return 0;
         }

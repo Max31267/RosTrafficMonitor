@@ -97,7 +97,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             prior = prior - prior % 60;
             prevEnd = prevEnd - prevEnd % 60;
         }
-        var slice = page switch { 1 or 2 or 6 => Slice.Days, 4 or 8 => Slice.Hours, _ => Slice.Pairs };
+        var slice = page switch { 6 when Until-Begin<=86401 => Slice.Hours, 1 or 2 or 6 => Slice.Days, 4 or 8 => Slice.Hours, _ => Slice.Pairs };
         long start = Period == 1 ? Begin - Begin % 60 : Begin;
         long chartStart = dayGraph ? S.Time - S.Time % 300 - 86400 : 0;
         var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0);
@@ -120,8 +120,17 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
 
     public string Size(long bytes)
     {
-        double u = o.Binary ? 1024 : 1000;
-        return bytes < u ? L("Dashboard60", bytes) : bytes < u * u ? $"{bytes / u:N1} " + (o.Binary ? L("Dashboard61") : L("Dashboard62")) : bytes < u * u * u ? $"{bytes / u / u:N2} " + (o.Binary ? L("Dashboard63") : L("Dashboard64")) : $"{bytes / u / u / u:N3} " + (o.Binary ? L("Dashboard65") : L("Dashboard66"));
+        double u=o.Binary ? 1024 : 1000;
+        if(bytes<u) return L("Dashboard60",bytes);
+        int power=1;
+        double amount=bytes/u;
+        while(power<4 && amount>=u){amount/=u;power++;}
+        string key=power switch{
+            1=>o.Binary?"Dashboard61":"Dashboard62",
+            2=>o.Binary?"Dashboard63":"Dashboard64",
+            3=>o.Binary?"Dashboard65":"Dashboard66",
+            _=>o.Binary?"SizeTiB":"SizeTB"};
+        return amount.ToString(amount>=100?"N1":"N2")+" "+L(key);
     }
 
     public double Scale(long v) => v / (o.Bits ? 125000d : 1000000d);

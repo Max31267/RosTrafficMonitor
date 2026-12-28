@@ -7,10 +7,11 @@ partial class Shell
     {
         var check = new CheckBox
         {
-            Content = Text(label,15),
+            Style=(Style)FindResource("RtnToggle"),
+            Content = Text(label,14),
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
             IsChecked = value,
-            Margin = M(7),
+            Margin = M(4),
             Foreground = Ink
         };
         void Changed(object sender,RoutedEventArgs args) => Safe(() =>
@@ -28,7 +29,7 @@ partial class Shell
         var box = new TextBox
         {
             Text = value.ToString() ?? "",
-            MinWidth = 118,
+            Background=Surface,Foreground=Ink,MinWidth = 118,
             Margin = M(4)
         };
         string before = box.Text;
@@ -48,6 +49,7 @@ partial class Shell
                 MessageBox.Show(L("Preferences115") + title + "»");
             }
         };
+        box.KeyDown+=(_,e)=>{if(e.Key==System.Windows.Input.Key.Enter){Keyboard.ClearFocus();e.Handled=true;}};
         var field=Stack(Text(title,13,Muted),box);
         field.Width=196;field.HorizontalAlignment=HorizontalAlignment.Left;
         return field;
@@ -65,6 +67,7 @@ partial class Shell
     Border Adapters()
     {
         var list = Stack(Text(L("Preferences120"), 18, Ink, true), Text(L("Preferences121"), 13, Muted));
+        list.Children.Add(Live(()=>o.Ids.Length==0?L("AutoMode"):L("SelectAdapter",o.Ids.Length),15,Accent,true));
         var extra = Stack();
         foreach (var n in Network.Adapters().OrderByDescending(Network.Physical))
         {
@@ -123,23 +126,26 @@ partial class Shell
             Number(part, 1, 10000);
         o.Thresholds = s;
     }), Field(L("Preferences140"), o.Bell, s => o.Bell = Number(s, .01m))));
-    Border Appearance(bool wizard) => Card(Text(L("Preferences141"), 18, Ink, true), Divider(), Stack(Flag(L("Preferences142"), o.Light, v =>
+    Border Appearance(bool wizard)
     {
-        o.Light = v;
-        Theme();
-        if (wizard)
-            Wizard(3);
-        else
-            Go(page);
-    }), Flag(L("Preferences143"), o.Humor, v =>
-    {
-        o.Humor = v;
-        if (!wizard)
-            Go(page);
-    }), Flag(L("Preferences144"), o.Binary, v => o.Binary = v), Flag(L("Desktop111"), o.Bits, v => o.Bits = v)));
+        void Redraw()
+        {
+            Theme();
+            if(wizard)Wizard(3);else Go(page);
+        }
+        var look=Line(Btn(L("DarkMode"),()=>{o.Light=false;o.Save();Redraw();},!o.Light),
+            Btn(L("LightMode"),()=>{o.Light=true;o.Save();Redraw();},o.Light));
+        return Card(Text(L("Preferences141"),18,Ink,true),Divider(),Caption(L("LookMode")),look,
+            Flag(L("Preferences143"),o.Humor,v=>{o.Humor=v;if(!wizard)Go(page);}),Divider(),
+            Tiles(200,2,Stack(Text(L("UnitsVolume"),13,Muted),
+                Pick(["МБ / ГБ","МиБ / ГиБ"],o.Binary?1:0,i=>{o.Binary=i==1;o.Save();})),
+                Stack(Text(L("UnitsSpeed"),13,Muted),
+                Pick([L("Desktop111"),L("Tables308")],o.Bits?0:1,i=>{o.Bits=i==0;o.Save();}))));
+    }
+
     void Wizard(int step)
     {
-        updates.Clear();
+        ReleasePage();
         string[] titles=[L("Network"),L("Geo"),L("Tariff"),L("Look")];
         var steps=Stack(Line(new Image{Source=Brand(),Width=44,Height=44,Margin=M(5)},Text(L("Preferences156"),23,Ink,true)),
             Text(L("Desktop95"),16,Ink,true),Divider());
@@ -152,7 +158,9 @@ partial class Shell
         var panel=Stack(Text(L("Preferences145")+(step+1)+L("Preferences146"),13,Muted),
             Text(titles[step],30,Ink,true));
         panel.MaxWidth=860;
-        panel.Margin=M(28);
+        panel.Margin=M(20);
+        panel.VerticalAlignment=VerticalAlignment.Center;
+        panel.Children.Insert(0,Bar(()=>25*(step+1),colors[0]));
         if (step == 0 && !Network.Installed)
             panel.Children.Add(Driver());
         panel.Children.Add(step switch
@@ -178,8 +186,13 @@ partial class Shell
         }, true));
         panel.Children.Add(buttons);
         buttons.HorizontalAlignment=HorizontalAlignment.Right;
-        Content=Row(new Border{Background=Rail,Padding=new(20,36,16,20),Width=234,Child=steps},
-            new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        var sidebar=new Border{Background=Rail,Padding=new(20,36,16,20),Width=236,Child=steps};
+        var wizard=Row(sidebar,new ScrollViewer{Content=panel,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+        void Layout(double width)=>sidebar.Visibility=width<960?Visibility.Collapsed:Visibility.Visible;
+        wizard.SizeChanged+=(_,e)=>Layout(e.NewSize.Width);
+        Layout(ActualWidth>0?ActualWidth:Width);
+        wizard.Background=CanvasBrush;
+        Content=wizard;
         Fade(panel);
     }
 
@@ -197,30 +210,34 @@ partial class Shell
         Add(choices,Divider());
         if(settingsTab==1){if(!Network.Installed)Add(Driver());Add(Adapters());return;}
         if(settingsTab==2){Add(Database());return;}
-        if(settingsTab==3){Add(WidgetOptions());return;}
+        if(settingsTab==3){Add(Pair(WidgetOptions(),WidgetPreview(),1.45,890));return;}
         if(settingsTab==0){
-        var startupCheck = Flag(L("AutoUpdate"),o.AutoUpdate,v=>o.AutoUpdate=v);
-        updates.Add(() => startupCheck.IsChecked = o.AutoUpdate);
-        Add(Card(Text(L("Updates"),18,Ink,true), startupCheck,
-            Live(()=>ReleaseUpdates.Status), Btn(L("UpdateCheck"),()=>_ = ReleaseUpdates.Check(o,Quit,true))));
-        Add(Split(Appearance(false), Card(Text(L("Data"),18,Ink,true),Divider(),Flag(L("Preferences150"), key?.GetValue("RosTrafficMonitor") != null, on =>
-        {
-            using var k = Registry.CurrentUser.CreateSubKey(path);
-            if (on)
-                k.SetValue("RosTrafficMonitor", "\"" + Environment.ProcessPath + "\" --tray");
-            else
-                k.DeleteValue("RosTrafficMonitor", false);
-        }), Field(L("Preferences151"), o.Keep, s => o.Keep = (int)Number(s, 0, 36500)), Line(Btn(L("Preferences152"), () => Export(false)), Btn(L("Preferences153"), () => Export(true)), Btn(L("Preferences154"), () =>
-        {
-            if (MessageBox.Show(L("Preferences155"), L("Preferences156"), MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+        var startupCheck=Flag(L("AutoUpdate"),o.AutoUpdate,v=>o.AutoUpdate=v);
+        updates.Add(()=>startupCheck.IsChecked=o.AutoUpdate);
+        var releases=Card(Text(L("Updates"),18,Ink,true),Divider(),startupCheck,
+            Live(()=>ReleaseUpdates.Status,14,Muted),Btn(L("UpdateCheck"),()=>_ = ReleaseUpdates.Check(o,Quit,true)));
+        var table=Card(Text(L("TableOptions"),18,Ink,true),Divider(),
+            Flag(L("Compact"),o.Compact,v=>o.Compact=v),Flag(L("Flags"),o.Flags,v=>o.Flags=v),
+            Text(L("ColumnTip"),13,Muted));
+        var system=Card(Text(L("Data"),18,Ink,true),Divider(),
+            Flag(L("Preferences150"),key?.GetValue("RosTrafficMonitor")!=null,on=>{
+                using var k=Registry.CurrentUser.CreateSubKey(path);
+                if(on) k.SetValue("RosTrafficMonitor","\\\""+Environment.ProcessPath+"\\\" --tray");
+                else k.DeleteValue("RosTrafficMonitor",false);
+            }),
+            Field(L("Preferences151"),o.Keep,s=>o.Keep=(int)Number(s,0,36500)),
+            Line(Btn(L("Preferences152"),()=>Export(false)),Btn(L("Preferences153"),()=>Export(true))));
+        var clear=Btn(L("Preferences154"),()=>{
+            if(MessageBox.Show(L("Preferences155"),L("Preferences156"),MessageBoxButton.YesNo)==MessageBoxResult.Yes)
             {
                 engine.Reset();
-                notifications = new();
-                state = new();
-                state.Save();
-                Go(0);
+                notifications=new();
+                state=new();state.Save();Go(0);
             }
-        }))),.8));
+        });
+        clear.Foreground=B(o.Light?"#A82840":"#FF9292");
+        Add(Pair(Stack(Appearance(false),table,releases),Stack(system,Card(Text(L("DangerZone"),17,Ink,true),
+            Text(L("DangerDetails"),13,Muted),clear)),1,860));
         return;
         }
         if(!Network.Installed)Add(Driver());
@@ -246,24 +263,4 @@ partial class Shell
         });
     }
 
-    void Export(bool json)
-    {
-        var dlg = new SaveFileDialog
-        {
-            Filter = json ? "JSON|*.json" : "CSV|*.csv",
-            FileName = "RTN-" + DateTime.Now.ToString("yyyyMMdd")
-        };
-        if (dlg.ShowDialog() != true)
-            return;
-        var (cut,hot)=engine.Window();
-        using var archive=new Store(true);
-        var rows = archive.Read(until:cut).Concat(hot).Select(r => new { Utc = DateTimeOffset.FromUnixTimeSeconds(r.K.T).UtcDateTime, Category = Neutral[r.Cat], r.K.Country, r.K.App, r.V.Down, r.V.Up });
-        if (json)
-        {
-            using var output=File.Create(dlg.FileName);
-            JsonSerializer.Serialize(output,rows);
-        }
-        else
-            File.WriteAllLines(dlg.FileName, rows.Select(r => $"{r.Utc:O};{r.Category};{r.Country};\"{("=+-@".Contains(r.App.FirstOrDefault()) ? "'" : "") + r.App.Replace("\"", "\"\"")}\";{r.Down};{r.Up}").Prepend("UTC;Category;Country;App;Down;Up"), new System.Text.UTF8Encoding(true));
-    }
 }
