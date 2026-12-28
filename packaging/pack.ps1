@@ -1,8 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$folder = (Resolve-Path .\out\0.10.3\RosTrafficMonitor).Path
-$zip = Join-Path $PWD 'out\0.10.3\RosTrafficMonitor-win-x64.zip'
+$folder = (Resolve-Path .\out\0.10.4\RosTrafficMonitor).Path
+$zip = Join-Path $PWD 'out\0.10.4\RosTrafficMonitor-win-x64.zip'
 if (Test-Path $zip) { throw 'Use an empty output directory for each release.' }
 Copy-Item README.md,THIRD-PARTY.md -Destination $folder
 $licenses = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'licenses')
@@ -20,7 +20,7 @@ foreach ($target in $lock.dependencies.PSObject.Properties) {
 }
 [System.IO.Compression.ZipFile]::CreateFromDirectory($folder,$zip)
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /win32icon:logo.ico /out:out\0.10.3\RosTrafficMonitor-Setup.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\0.10.3\RosTrafficMonitor-win-x64.zip,Payload packaging\Setup.cs.source
+& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /win32icon:logo.ico /out:out\0.10.4\RosTrafficMonitor-Setup.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\0.10.4\RosTrafficMonitor-win-x64.zip,Payload packaging\Setup.cs.source
 if ($LASTEXITCODE -ne 0) { throw 'Compiler failed' }
-Get-FileHash out\0.10.3\RosTrafficMonitor-Setup.exe,$zip | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content out\0.10.3\SHA256SUMS.txt -Encoding Ascii
+Get-FileHash out\0.10.4\RosTrafficMonitor-Setup.exe,$zip | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content out\0.10.4\SHA256SUMS.txt -Encoding Ascii
 

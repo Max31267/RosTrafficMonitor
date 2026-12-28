@@ -10,7 +10,9 @@ using System.Threading.Tasks;
 class Installer : Form
 {
     const string Product = "РосТрафикНадзор";
-    static string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor","0.10.3");
+    static readonly string defaultFolder = Path.GetFullPath(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor"));
+    static string folder = defaultFolder;
     static string exe { get { return Path.Combine(folder,"RosTrafficMonitor.exe"); } }
 
     static void Extract()
@@ -33,7 +35,7 @@ class Installer : Form
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        var title = new Label { Text=Product+"   /   0.10.3", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
+        var title = new Label { Text=Product+"   /   0.10.4", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var note = new Label { Text="Установка для текущего пользователя. Для мониторинга нужен отдельный драйвер Npcap. Геолокация настраивается при первом запуске.", Left=24, Top=68, Width=536, Height=60 };
         var path = new TextBox { Text=folder, Left=24, Top=132, Width=460, ReadOnly=true };
         var browse = new Button { Text="Папка", Top=130, Left=492, Width=70, Height=32 };
@@ -42,14 +44,14 @@ class Installer : Form
         browse.Click += delegate {
             using(var dialog=new FolderBrowserDialog()){
                 if(dialog.ShowDialog()==DialogResult.OK)
-                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor-0.10.3");
+                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor");
             }
         };
         install.Click += async delegate {
             install.Enabled=browse.Enabled=shortcut.Enabled=ControlBox=false;
             install.Text="Распаковка…";
             try {
-                await Task.Run((Action)Extract);
+                await Task.Run(() => Replace(folder, FindLegacy(folder), false));
                 if(shortcut.Checked){
                     dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
                     dynamic link=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),Product+".lnk"));
@@ -57,7 +59,7 @@ class Installer : Form
                     link.WorkingDirectory=folder;
                     link.Save();
                 }
-                Process.Start(exe);
+                RefreshLinks();
                 Close();
             } catch(Exception e){
                 MessageBox.Show(e.Message,Product);
@@ -68,22 +70,100 @@ class Installer : Form
         Controls.AddRange(new Control[]{title,note,path,browse,install,shortcut});
     }
 
-    static int Upgrade(string[] args)
+    static bool Same(string a,string b) { return string.Equals(a,b,StringComparison.OrdinalIgnoreCase); }
+
+    static bool Legacy(string path,string parent)
     {
+        if (path == null || !Same(Path.GetDirectoryName(path),parent)) return false;
+        Version version;
+        return Version.TryParse(Path.GetFileName(path).Split('-')[0],out version)
+            && File.Exists(Path.Combine(path,"RosTrafficMonitor.exe"));
+    }
+
+    static string FindLegacy(string destination)
+    {
+        if (!Same(destination,defaultFolder) || !Directory.Exists(destination)) return null;
+        return System.Linq.Enumerable.FirstOrDefault(System.Linq.Enumerable.OrderByDescending(
+            System.Linq.Enumerable.Where(Directory.GetDirectories(destination), p => Legacy(p,destination)),
+            p => Version.Parse(Path.GetFileName(p).Split('-')[0])));
+    }
+
+    static void CheckTree(string path)
+    {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint)!=0)
+            throw new IOException("Папка приложения содержит ссылку. Выберите обычную папку.");
+        foreach (string child in Directory.GetDirectories(path)) CheckTree(child);
+    }
+
+    static void Replace(string destination,string previous,bool tray,bool verify = false)
+    {
+        destination = Path.GetFullPath(destination);
+        string parent = Path.GetDirectoryName(destination);
+        if (parent == null) throw new IOException("Нельзя установить приложение в корень диска.");
+        string stage = Path.Combine(parent,".RosTrafficMonitor-stage-"+Guid.NewGuid().ToString("N"));
+        string backup = Path.Combine(parent,".RosTrafficMonitor-backup-"+Guid.NewGuid().ToString("N"));
+        bool moved = false, swapped = false;
+        Environment.CurrentDirectory = Path.GetTempPath();
+        folder = stage;
         try {
-            string previous = Path.GetFullPath(args[2]);
-            try {
-                using (var running = Process.GetProcessById(int.Parse(args[1]))) {
-                    if (string.Equals(running.MainModule.FileName,previous,StringComparison.OrdinalIgnoreCase)
-                        && !running.WaitForExit(60000)) throw new IOException("Монитор ещё работает.");
-                }
-            } catch (ArgumentException) { }
-            string destination = folder;
-            folder = destination + ".stage-" + Guid.NewGuid().ToString("N");
+            if (Directory.Exists(destination)) {
+                if (!File.Exists(Path.Combine(destination,"RosTrafficMonitor.exe")) &&
+                    !(previous != null && Legacy(previous,destination)))
+                    throw new IOException("В выбранной папке нет установленного РосТрафикНадзора.");
+                CheckTree(destination);
+            }
             Extract();
-            if (Directory.Exists(destination)) destination += "-" + Guid.NewGuid().ToString("N");
-            Directory.Move(folder,destination);
+            if (Directory.Exists(destination)) {
+                Directory.Move(destination,backup);
+                moved = true;
+            }
+            Directory.Move(stage,destination);
+            swapped = true;
+            if (moved && !Same(destination,defaultFolder) && !verify)
+                PreserveExtras(backup,destination);
+            if (!verify)
+            using (var app = Process.Start(new ProcessStartInfo(Path.Combine(destination,"RosTrafficMonitor.exe"),tray?"--tray":"")
+                { WorkingDirectory = destination })) {
+                if (app == null || app.WaitForExit(2500))
+                    throw new IOException("Новая версия не запустилась. Предыдущая установка восстановлена.");
+            }
+        } catch {
+            if (swapped) Directory.Move(destination,stage);
+            if (moved) Directory.Move(backup,destination);
+            throw;
+        } finally {
             folder = destination;
+            DeleteTemporary(stage,parent);
+        }
+        if (moved) DeleteTemporary(backup,parent);
+    }
+
+    static void PreserveExtras(string source,string destination)
+    {
+        foreach (string file in Directory.GetFiles(source)) {
+            string target = Path.Combine(destination,Path.GetFileName(file));
+            if (!File.Exists(target)) File.Copy(file,target);
+        }
+        foreach (string directory in Directory.GetDirectories(source)) {
+            string target = Path.Combine(destination,Path.GetFileName(directory));
+            Directory.CreateDirectory(target);
+            PreserveExtras(directory,target);
+        }
+    }
+
+    static void DeleteTemporary(string path,string parent)
+    {
+        string full = Path.GetFullPath(path);
+        if (!Same(Path.GetDirectoryName(full),parent) ||
+            !Path.GetFileName(full).StartsWith(".RosTrafficMonitor-",StringComparison.Ordinal) ||
+            !Directory.Exists(full)) return;
+        try { CheckTree(full); Directory.Delete(full,true); }
+        catch (IOException e) { MessageBox.Show(full+"\n"+e.Message,Product); }
+        catch (UnauthorizedAccessException e) { MessageBox.Show(full+"\n"+e.Message,Product); }
+    }
+
+    static void RefreshLinks()
+    {
             const string runPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
             using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runPath,true)) {
                 if (key != null && key.GetValue("RosTrafficMonitor") is string)
@@ -97,7 +177,22 @@ class Installer : Form
                 link.WorkingDirectory = folder;
                 link.Save();
             }
-            Process.Start(exe,args[3]=="--tray" ? "--tray" : "");
+    }
+
+    static int Upgrade(string[] args)
+    {
+        try {
+            string previous = Path.GetFullPath(args[2]);
+            try {
+                using (var running = Process.GetProcessById(int.Parse(args[1]))) {
+                    if (string.Equals(running.MainModule.FileName,previous,StringComparison.OrdinalIgnoreCase)
+                        && !running.WaitForExit(60000)) throw new IOException("Монитор ещё работает.");
+                }
+            } catch (ArgumentException) { }
+            string source = Path.GetDirectoryName(previous);
+            string destination = Legacy(source, defaultFolder) ? defaultFolder : source;
+            Replace(destination, source, args[3]=="--tray");
+            RefreshLinks();
             return 0;
         } catch (Exception e) {
             MessageBox.Show(e.Message,Product);
@@ -108,6 +203,19 @@ class Installer : Form
     [STAThread] static int Main(string[] args)
     {
         if(args.Length==4 && args[0]=="--update") return Upgrade(args);
+        if(args.Length==1 && args[0]=="--verify-migration"){
+            string root = Path.GetFullPath(Path.Combine(Environment.CurrentDirectory,"work","verify-migration-"+Guid.NewGuid()));
+            string target = Path.Combine(root,"RosTrafficMonitor");
+            string old = Path.Combine(target,"0.10.3");
+            Directory.CreateDirectory(old);
+            File.WriteAllText(Path.Combine(old,"RosTrafficMonitor.exe"),"test");
+            Replace(target,old,false,true);
+            if (Directory.Exists(old) || !File.Exists(exe) || Directory.GetDirectories(root,".RosTrafficMonitor-*").Length != 0) return 1;
+            File.WriteAllText(Path.Combine(target,"obsolete.dll"),"test");
+            Replace(target,target,false,true);
+            return File.Exists(exe) && !File.Exists(Path.Combine(target,"obsolete.dll")) &&
+                Directory.GetDirectories(root,".RosTrafficMonitor-*").Length == 0 ? 0 : 1;
+        }
         if(args.Length==1 && args[0]=="--verify"){
             folder=Path.Combine(Environment.CurrentDirectory,"work","verify-"+Guid.NewGuid());
             Extract();
