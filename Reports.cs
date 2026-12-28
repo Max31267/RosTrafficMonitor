@@ -36,7 +36,17 @@ partial class Shell
             motif.Children.Add(circle);
         }
         g.Children.Add(motif);
-        var s = Stack(new Image{Source=Brand(),Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,0,0,36)},Text(L("Reports173") + (i + 1).ToString("00") + "    •    14", 32, Brushes.White, true), Text((vm.Begin == 0 ? L("Charts38") : Local(vm.Begin).ToString("d")) + "   —   " + Local(vm.Until - 1).ToString("d"), 30, Brushes.LightGray), Text("\n" + slideData.Item1, 52, Brushes.White), Text(slideData.Item2, Math.Min(120, w * 1.35 / Math.Max(1, slideData.Item2.Length)), B(colors[i % 4]), true), Text(L("Reports174"), 24, Brushes.White));
+        // A vector value stays legible when the preview is scaled down.
+        var typeface=new Typeface(new FontFamily("Segoe UI"),FontStyles.Normal,FontWeights.SemiBold,FontStretches.Normal);
+        var value=new FormattedText(slideData.Item2,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+            typeface,120,Brushes.White,1);
+        var figure=new System.Windows.Shapes.Path{Data=value.BuildGeometry(new Point()),Fill=B(colors[i%4])};
+        var fit=new Viewbox{Child=figure,Height=156,MaxWidth=w-225,StretchDirection=StretchDirection.DownOnly,
+            HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,0,6,12)};
+        var s=Stack(new Image{Source=Brand(),Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,0,0,36)},
+            Text(L("Reports173") + (i + 1).ToString("00") + "    •    14",32,Brushes.White,true),
+            Text((vm.Begin == 0 ? L("Charts38") : Local(vm.Begin).ToString("d")) + "   —   " + Local(vm.Until - 1).ToString("d"),30,Brushes.LightGray),
+            Text("\n"+slideData.Item1,52,Brushes.White),fit,Text(L("Reports174"),24,Brushes.White));
         s.Margin = new Thickness(80,40,120,40);
         s.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(s);
@@ -115,18 +125,39 @@ partial class Shell
                 File.WriteAllBytes(dlg.FileName, Render(slide, vertical, false));
         }
 
-        var view = new Viewbox
+        var view=new Viewbox{Child=Poster(slide,1920,1080),Stretch=Stretch.Uniform};
+        var counter=Text("",14,Accent,true);
+        var list=Stack();
+        var buttons=new List<Button>();
+        var slides=Slides();
+        void SelectSlide(int target)
         {
-            Child = Poster(slide, 1920, 1080),
-            MaxHeight = 480
-        };
-        void Move(int step)
-        {
-            slide = (slide + step + 14) % 14;
-            view.Child = Poster(slide, 1920, 1080);
+            slide=(target+slides.Count)%slides.Count;
+            counter.Text=L("ReportCard",slide+1,slides.Count);
+            view.Child=Poster(slide,1920,1080);
+            for(int i=0;i<buttons.Count;i++)
+            {
+                buttons[i].Background=i==slide?SelectedBrush:Brushes.Transparent;
+                buttons[i].BorderBrush=i==slide?Accent:Brushes.Transparent;
+            }
             Fade(view);
         }
-
-        Add(view, Line(Btn(L("Preferences147"), () => Move(-1)), Btn(L("Reports175"), () => Move(1), true), Btn("PNG 1080×1920", () => Save(false, true)), Btn("PNG 1920×1080", () => Save(false, false)), Btn(L("Reports176"), () => Save(true, false))));
+        for(int i=0;i<slides.Count;i++)
+        {
+            var id=i;
+            var b=Btn("",()=>SelectSlide(id));
+            b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            b.Margin=M(1);
+            b.Padding=new(7,2,7,2);
+            b.Content=Stack(Text(slides[i].Item1,13,Muted),Text(slides[i].Item2,16,Ink,true));
+            buttons.Add(b);
+            list.Children.Add(b);
+        }
+        SelectSlide(slide);
+        var actions=Line(Btn("‹ "+L("Preferences147"),()=>SelectSlide(slide-1)),counter,Btn(L("Reports175")+" ›",()=>SelectSlide(slide+1),true));
+        var gallery=Pane(Bottom(actions,view,Line(Btn("PNG 1080×1920",()=>Save(false,true)),Btn("PNG 1920×1080",()=>Save(false,false)),Btn(L("Reports176"),()=>Save(true,false)))));
+        var chooser=Pane(Bottom(Text(L("ReportSlides"),17,Ink,true),new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}));
+        body.MinimumForWidth=w=>w<930?820:460;
+        Fill(Pair(gallery,chooser,2.25,930),460,1500);
     }
 }

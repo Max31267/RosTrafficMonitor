@@ -45,6 +45,9 @@ sealed class Options
 {
     public bool AutoUpdate { get; set; } = true;
     public Dictionary<string,TableFilter> Tables { get; set; } = new();
+    public bool Compact { get; set; }
+    public bool Flags { get; set; } = true;
+    public bool RailIcons { get; set; }
     public bool Humor { get; set; } = true;
     public bool Light { get; set; }
     public bool Binary { get; set; }

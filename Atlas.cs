@@ -73,12 +73,33 @@ partial class Shell
         };
         var host = new Grid
         {
-            Height = Math.Clamp(ActualHeight*.55,340,660),
+            MinHeight=220,
             ClipToBounds = true,
             Background = world.Background
         };
         host.Children.Add(view);
         string? selection = null;
+        string? pinned = null;
+        var country=Text("",19,Ink,true);
+        var amount=Text("",24,Accent,true);
+        var compare=Text("",13,Muted);
+        Border detail=null!;
+        detail=Card(Ends(country,Btn("×",()=>Overlay(null))),amount,compare,
+            Btn(L("OpenCountry"),()=>{if(pinned!=null){query=pinned;Go(2);}},true));
+        detail.MaxWidth=300;
+        detail.HorizontalAlignment=HorizontalAlignment.Right;
+        detail.VerticalAlignment=VerticalAlignment.Top;
+        detail.Visibility=Visibility.Collapsed;
+        void Overlay(string? code)
+        {
+            pinned=code;
+            detail.Visibility=code==null?Visibility.Collapsed:Visibility.Visible;
+            if(code==null)return;
+            var v=vm.Web.Where(r=>r.K.Country==code).SumV();
+            country.Text=Country(code);
+            amount.Text=vm.Size(v.Select(direction));
+            compare.Text="↓ "+vm.Size(v.Down)+"      ↑ "+vm.Size(v.Up);
+        }
         Point start = default;
         double x = 0, y = 0;
         host.MouseWheel += (_, e) =>
@@ -108,7 +129,7 @@ partial class Shell
         host.MouseLeftButtonUp += (_, e) => {
             host.ReleaseMouseCapture();
             if(selection != null && (e.GetPosition(host)-start).Length<4){
-                query=selection;Go(2);
+                Overlay(selection);
             }
         };
         var areas = new List<(string code, Shape path, Point center)>();
@@ -142,6 +163,7 @@ partial class Shell
         var title = Text("", 15, Accent, true);
         void Refresh()
         {
+            Overlay(pinned);
             var data = vm.Web.Where(r => r.Cat < 2).GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             var live = vm.S.Live.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             double max = Math.Log(1 + data.Values.DefaultIfEmpty().Max());
@@ -189,9 +211,15 @@ partial class Shell
         {
             direction = i;
             Refresh();
-        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => Go(3))), new Border{Child=host,Margin=M(5),BorderBrush=Rule,BorderThickness=M(1)},
+        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => {zoom.ScaleX=zoom.ScaleY=1;pan.X=pan.Y=0;Overlay(null);})));
+        var map=new Grid();
+        map.Children.Add(host);
+        map.Children.Add(detail);
+        Fill(new Border{Child=map,Margin=M(5),BorderBrush=Rule,BorderThickness=M(1)},296);
+        Add(
             Line(Text(L("Atlas7"),13,Muted),new Border{Width=180,Height=9,Margin=M(8),
-                Background=new LinearGradientBrush(Color.FromRgb(30,52,80),Color.FromRgb(52,220,183),0)},Text(L("Atlas8"),13,Accent),Text(L("Atlas9"),13,Muted)), Text(L("Atlas10"), 13, Muted), Line(Field(L("Atlas11"), o.Lat, s => o.Lat = (double)Number(s, -90, 90)), Field(L("Atlas12"), o.Lon, s => o.Lon = (double)Number(s, -180, 180))), Text("Natural Earth • 1:110m", 11, Muted));
+                Background=new LinearGradientBrush(Color.FromRgb(30,52,80),Color.FromRgb(52,220,183),0)},Text(L("Atlas8"),13,Accent),Text(L("Atlas9"),13,Muted)), new Expander{Header=L("MapOptions"),Margin=M(5),Content=Stack(Text(L("Atlas10"),13,Muted),
+                Line(Field(L("Atlas11"),o.Lat,s=>o.Lat=(double)Number(s,-90,90)),Field(L("Atlas12"),o.Lon,s=>o.Lon=(double)Number(s,-180,180))),Text("Natural Earth • 1:110m",11,Muted))});
     }
 }
 

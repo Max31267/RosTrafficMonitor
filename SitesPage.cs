@@ -4,20 +4,20 @@ partial class Shell
     void SitesPage()
     {
         var filter=PreferencesFor("sites");
-        var search=new TextBox { MinWidth=235, Margin=M(4) };
+        var search=Search(CurrentPage.Search,L("SiteFilter"));
         var grid=new DataGrid
         {
             IsReadOnly=true, AutoGenerateColumns=false, CanUserAddRows=false,
             HeadersVisibility=DataGridHeadersVisibility.Column, RowHeight=42,
-            Height=440,Background=PanelBrush,Foreground=Ink,BorderThickness=M(0)
+            MinHeight=140,Background=PanelBrush,Foreground=Ink,BorderThickness=M(0)
         };
         StyleTable(grid);
         void Column(string title,string field,int width)
         {
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header=title,ElementStyle=Wrapped(field),Binding=new System.Windows.Data.Binding(field),
-                SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=110
+                Header=title,ElementStyle=field is "Title" or "Provider"?Wrapped(field):NumberCell(field+"Sort",field!="Rate"),Binding=new System.Windows.Data.Binding(field),
+                SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=field=="Title"?172:108
             });
         }
         Column(L("SiteTitle"),"Title",22);
@@ -26,7 +26,7 @@ partial class Shell
         Column(L("SiteSent"),"Up",14);
         Column(L("SiteTotal"),"Total",15);
         Column(L("SiteSpeed"),"Rate",18);
-        var summary=Text("",19,Accent,true);
+        var summary=Text("",16,Accent,true);
         void Refresh()
         {
             var data=engine.Sites.Items;
@@ -51,10 +51,11 @@ partial class Shell
         }
         Refresh();updates.Add(Refresh);
         search.TextChanged+=(_,_)=>Refresh();
-        Add(summary,Text(L("SiteExplanation"),14,Muted),Divider(),
-            Line(Text(L("SiteFilter")),search,Btn(L("SiteClear"),()=>{
-                engine.ClearSites();Refresh();
-            })),GridFilters(grid,"sites",Refresh,search),WithEmptyState(grid),Text(L("SitePrivacy"),13,Muted));
+        var help=new Expander{Header=L("SiteFilter"),Content=Stack(Text(L("SiteExplanation"),13,Muted),Text(L("SitePrivacy"),13,Muted)),Margin=M(5)};
+        Add(Ends(Line(Glyph(0xe721,Muted),search,summary),Btn(L("SiteClear"),()=>{engine.ClearSites();Refresh();})),
+            GridFilters(grid,"sites",Refresh,search));
+        Fill(WithEmptyState(grid),200);
+        Add(help);
     }
 
     static ScrollViewer? FindScroll(DependencyObject node)

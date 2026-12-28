@@ -46,13 +46,14 @@ partial class Shell
                 expander.IsExpanded=true;
                 UpdateLayout();
                 var toggle=((WrapPanel)((StackPanel)expander.Content).Children[3]).Children.OfType<CheckBox>().Last();
+                var key=i switch{0=>"overview",1=>"apps",2=>"countries",4=>"history",_=>"sites"};
+                var previous=PreferencesFor(key).Hidden.ToHashSet();
                 var provider=new System.Windows.Automation.Peers.CheckBoxAutomationPeer(toggle);
                 ((System.Windows.Automation.Provider.IToggleProvider)provider).Toggle();
                 UpdateLayout();
-                var key=i switch{0=>"overview",1=>"apps",2=>"countries",4=>"history",_=>"sites"};
-                if(Load<Options>("settings.json").Tables[key].Hidden.Count!=1)throw new Exception("Save "+key);
+                if(Load<Options>("settings.json").Tables[key].Hidden.SetEquals(previous))throw new Exception("Save "+key);
                 ((System.Windows.Automation.Provider.IToggleProvider)provider).Toggle();
-                if(Load<Options>("settings.json").Tables[key].Hidden.Count!=0)throw new Exception("Restore "+key);
+                if(!Load<Options>("settings.json").Tables[key].Hidden.SetEquals(previous))throw new Exception("Restore "+key);
                 if(i==1)
                 {
                     var table=Descendants<DataGrid>(body).Single();
@@ -107,6 +108,11 @@ partial class Shell
             ToggleWidget();
         }
 
+        Go(8);
+        for(int i=0;vm.Loading && i<100;i++){await Task.Delay(50);Pulse();}
+        if(vm.Loading)throw new Exception("Report data timeout");
+        File.WriteAllBytes("work/sample.png", Render(0, true, false));
+        Pdf("work/sample.pdf");
         Hide();
         await Task.Delay(3500);
         using (var process = Process.GetCurrentProcess())
@@ -119,8 +125,6 @@ partial class Shell
             File.AppendAllText("smoke.log", $"Tray CPU {(process.TotalProcessorTime - time).TotalSeconds * 100 / Environment.ProcessorCount / start.Elapsed.TotalSeconds:F3}% WS {process.WorkingSet64 / 1048576d:F1} MiB IP {engine.Net.Seen-baseline}\n");
         }
 
-        File.WriteAllBytes("work/sample.png", Render(0, true, false));
-        Pdf("work/sample.pdf");
         File.AppendAllText("smoke.log", "PDF PNG widgets OK\n");
         Quit();
     }

@@ -40,7 +40,8 @@ partial class Shell
             3600,
             86400
         }[interval], step = span == 86400 ? 300 : Math.Max(1, span / 150), count = span / step;
-        var chart = Plot(Neutral[..3], [[], [], []],164);
+        var chart = Plot(Neutral[..3], [[], [], []],double.NaN);
+        chart.MinHeight=120;
         void Refresh()
         {
             var data = new[]
@@ -76,49 +77,31 @@ partial class Shell
             return Stack(Row(Glyph(down?0xe896:0xe898,Accent),Text(L(down?"Download":"Upload"),13,Muted)),value);
         }
         var legend=Line(Text("●  "+L("Charts19"),13,Tone(0)),Text("●  "+L("Charts20"),13,Tone(1)),Text("●  "+Neutral[2],13,Tone(2)));
-        return Card(Ends(Text(L("Charts13"),18,Ink,true),controls),Split(Speed(true),Speed(false)),chart,
-            Ends(legend,Live(()=>Local(vm.S.Time-span).ToString("HH:mm:ss")+"  —  "+Local(vm.S.Time).ToString("HH:mm:ss"),12,Muted)));
+        var title=Line(Text(L("Charts13"),18,Ink,true),controls);
+        var head=Stack(title,Split(Speed(true),Speed(false)));
+        var foot=Line(legend,Live(()=>Local(vm.S.Time-span).ToString("HH:mm:ss")+"  —  "+Local(vm.S.Time).ToString("HH:mm:ss"),12,Muted));
+        return Pane(Bottom(head,chart,foot));
     }
 
     void Overview()
     {
         if(!Network.Installed) Add(Driver());
-        var tariff=Card(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
-            Live(()=>L("Charts23",vm.Used,o.Limit),24,Ink,true),
+        var tariff=Stack(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
+            Live(()=>L("Charts23",vm.Used,o.Limit),26,Ink,true),
             Bar(()=>(double)vm.Percent,colors[1]),
             Live(()=>o.AllPaid ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
             Text(Debt,16,Ink,true),CostDisplay(),
             Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),13,Muted),
             Text(L("Charts32"),12,Muted));
-        var speed=SpeedGraph();
-        var total=Live(()=>vm.Size(vm.Total.Total),26,Ink,true);
-        var peak=Live(()=>(vm.Period==1 && vm.S.Session>vm.Begin ? "≈ " : "")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),26,Ink,true);
-        var share=Live(()=>Pct(Stats.Share(vm.Amount[1].Total,vm.Total.Total)),26,Tone(1),true);
-        var summary=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new(6,0,6,12)};
-        summary.Children.Add(Stack(Text(L("Charts21"),13,Muted),total));
-        summary.Children.Add(Stack(Text(L("Peak"),13,Muted),peak));
-        summary.Children.Add(Stack(Text(L("ShareAbroad"),13,Muted),share));
-        Add(summary);
-        var upper=new Grid();
-        upper.Children.Add(speed);upper.Children.Add(tariff);
-        bool? wide=null;
-        void Layout()
-        {
-            bool next=upper.ActualWidth>=880;
-            if(wide==next)return;
-            wide=next;
-            upper.ColumnDefinitions.Clear();upper.RowDefinitions.Clear();
-            if(next){
-                upper.ColumnDefinitions.Add(new());
-                upper.ColumnDefinitions.Add(new(){Width=new(360)});
-            }else{
-                upper.RowDefinitions.Add(new(){Height=GridLength.Auto});
-                upper.RowDefinitions.Add(new(){Height=GridLength.Auto});
-            }
-            Grid.SetColumn(tariff,next?1:0);Grid.SetRow(tariff,next?0:1);
-        }
-        upper.SizeChanged+=(_,_)=>Layout();Layout();Add(upper);
-
+        tariff.VerticalAlignment=VerticalAlignment.Center;
+        var peak=Metric(L("Peak"),0xe9d9,()=>(vm.Period==1 && vm.S.Session>vm.Begin ? "≈ " : "")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),Tone(3));
+        var volume=Metric(L("Charts21"),0xe774,()=>vm.Size(vm.Total.Total),Accent);
+        var down=Metric(L("Received"),0xe896,()=>vm.Size(vm.Total.Down),Accent);
+        var up=Metric(L("Sent"),0xe898,()=>vm.Size(vm.Total.Up),Tone(1));
+        Add(new Reflow(0,2,[Split(volume,down),Split(up,peak)],900));
+        var upper=Pair(SpeedGraph(),Pane(tariff,true),1.85,940);
+        body.MinimumForWidth=width=>width<940?752:376;
+        Fill(upper,376,960);
         var prefs=PreferencesFor("overview");
         var lines=new List<Grid>();
         Grid Breakdown(int i)
@@ -146,13 +129,16 @@ partial class Shell
             lines.Add(row);row.Margin=new(0,4,0,4);
             return row;
         }
-        var ring=Ring(()=>vm.Web,180);
-        ring.Width=200;ring.ToolTip=L("Charts21");
+        var ring=Ring(()=>vm.Web,146);
+        ring.Width=158;
+        var share=Stack(Text(L("ShareAbroad"),14,Muted),
+            Live(()=>Pct(Stats.Share(vm.Amount[1].Total,vm.Total.Total)),26,Tone(1),true),
+            Text(L("Charts54"),14,Muted),
+            Live(()=>Pct(vm.Web.Index()),22,Ink,true));
+        var summary=Row(ring,share);
         var rows=Stack(Breakdown(-1),Divider(),Breakdown(0),Breakdown(1),Breakdown(2),Breakdown(3));
         rows.VerticalAlignment=VerticalAlignment.Center;
-        var breakdown=new DockPanel();
-        breakdown.Children.Add(ring);breakdown.Children.Add(rows);
-        breakdown.SizeChanged+=(_,_)=>DockPanel.SetDock(ring,breakdown.ActualWidth<820?Dock.Top:Dock.Left);
+        var breakdown=Pair(summary,rows,.48,1080);
         var fields=new List<(string,string,Action<bool>)>();
         foreach(var (id,col) in new[]{("Received",1),("Sent",2),("All",3),("Share",4)})
             fields.Add((id,L(id),visible=>{
@@ -175,26 +161,7 @@ partial class Shell
         }
         updates.Add(FilterRows);
         Add(Card(breakdown,Filters("overview",fields,FilterRows)));
-        Border Top(bool apps)
-        {
-            var list=Stack(Ends(Text(L(apps?"Charts26":"Charts27"),17,Ink,true),Btn(L("More"),()=>Go(apps?1:2))));
-            var names=new TextBlock[5];var sizes=new TextBlock[5];
-            for(int i=0;i<5;i++){
-                names[i]=Text("");sizes[i]=Text("",14,Muted);
-                list.Children.Add(Ends(names[i],sizes[i]));
-            }
-            void Fill(){
-                var top=vm.Web.Where(r=>apps||r.Cat!=2).GroupBy(r=>apps?r.K.App:r.K.Country)
-                    .OrderByDescending(g=>g.SumV().Total).Take(5).ToArray();
-                for(int i=0;i<5;i++){
-                    names[i].Text=i<top.Length?(i+1)+"     "+(apps?AppName(top[i].Key):Country(top[i].Key)):i==0?L("Charts28"):"";
-                    sizes[i].Text=i<top.Length?vm.Size(top[i].SumV().Total):"";
-                    ((UIElement)list.Children[i+1]).Visibility=i<Math.Max(1,top.Length)?Visibility.Visible:Visibility.Collapsed;
-                }
-            }
-            Fill();updates.Add(Fill);return Card(list);
-        }
-        Add(Split(Top(false),Top(true)));
+        Add(Tiles(370,3,Leaders(2),Leaders(1),Leaders(11)));
         var details=Stack();
         for(int i=0;i<4;i++){
             int j=i;
@@ -213,7 +180,7 @@ partial class Shell
             if (last == vm.Cost)
                 return;
             last = vm.Cost;
-            value.Text = $"{last:N4} ₽";
+            value.Text = $"{last:N2} ₽";
             var t = new TranslateTransform();
             value.RenderTransform = t;
             t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(7, 0, TimeSpan.FromMilliseconds(280)));
@@ -224,18 +191,37 @@ partial class Shell
         return value;
     }
 
-    Border Money(){
-        return Card(Text(Debt,16,Ink,true),CostDisplay(), Live(() => L("Charts31", (o.Charge(vm.Used + vm.Current * 60) - vm.Cost)), 13), Text(L("Charts32"), 12, Muted));
-    }
-
     void Limits()
     {
-        Add(Split(Money(), Card(Live(() => L(o.AllPaid ? "PaidPeriod" : "Charts33", vm.Start, vm.End.AddDays(-1), vm.Used, o.Limit, vm.Percent), 18), Bar(() => (double)vm.Percent, colors[1]), Live(() => o.AllPaid ? L("PaidTraffic",vm.Used) : L("Charts34", vm.Remaining, Math.Max(0, vm.Used - o.Limit))), Live(() => string.Join("     ", new[] { L("Charts35"), L("Charts36"), L("Charts37"), L("Charts38") }.Select((name, i) => name + "  " + vm.Billing.Cost(o,vm.S, new[] { vm.S.Session, Unix(DateTime.Today), Unix(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)), 0 }[i], vm.S.Time + 1).ToString("N4") + " ₽"))), Text(L("Charts39"), 12, Muted)),.65), Card(Text(o.Humor ? L("Charts40") : L("Charts41"), 18, Ink, true), Live(() => L("Charts42") + vm.BudgetEnd(vm.Current)), Live(() => L("Charts43") + vm.BudgetEnd(vm.Average)), Live(() => o.AllPaid ? "" : L("Charts44") + vm.Eta(vm.Remaining, vm.Average)), Live(() => vm.Average < 0 ? L("ForecastPending") : L("Charts46", vm.Forecast, o.Charge(vm.Forecast), 12 * o.Charge(vm.Average * 2629800))), Live(() =>
+        var plan=Stack(Caption(L("LimitsShort")),
+            Live(()=>L(o.AllPaid?"PaidPeriod":"Charts33",vm.Start,vm.End.AddDays(-1),vm.Used,o.Limit,vm.Percent),18,Ink,true),
+            Bar(()=>(double)vm.Percent,colors[1]),
+            Live(()=>o.AllPaid?L("PaidTraffic",vm.Used):L("Charts34",vm.Remaining,Math.Max(0,vm.Used-o.Limit)),14,Muted));
+        var bill=Stack(Caption(Debt),CostDisplay(),Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),14,Muted),Text(L("Charts32"),12,Muted));
+        Add(Pane(Pair(plan,bill,1.35,750),true));
+        var totals=Stack(Text(L("Charges"),18,Ink,true));
+        string[] labels=[L("Charts35"),L("Charts36"),L("Charts37"),L("Charts38")];
+        for(int i=0;i<4;i++)
         {
-            if (o.AllPaid) return "";
-            var day = vm.Remaining * 86400 / Math.Max(1, Unix(vm.End) - vm.S.Time);
-            return L("Charts47", day, day * 8000 / o.Video / 60, o.Video);
-        }), Text(L("Charts48"), 12, Muted)), Tariff());
+            int k=i;
+            long StartOfPeriod()=>k switch {0=>vm.S.Session,1=>Unix(DateTime.Today),
+                2=>Unix(new DateTime(DateTime.Today.Year,DateTime.Today.Month,1)),_=>0};
+            totals.Children.Add(Divider());
+            totals.Children.Add(Ends(Text(labels[k],14,Muted),
+                Live(()=>vm.Billing.Cost(o,vm.S,StartOfPeriod(),vm.S.Time+1).ToString("N2")+" ₽",16,Ink,true)));
+        }
+        totals.Children.Add(Text(L("Charts39"),12,Muted));
+        var forecast=Card(Text(o.Humor?L("Charts40"):L("Charts41"),18,Ink,true),
+            Divider(),Live(()=>L("Charts42")+vm.BudgetEnd(vm.Current)),
+            Live(()=>L("Charts43")+vm.BudgetEnd(vm.Average)),
+            Live(()=>o.AllPaid?"":L("Charts44")+vm.Eta(vm.Remaining,vm.Average)),
+            Live(()=>vm.Average<0?L("ForecastPending"):L("Charts46",vm.Forecast,o.Charge(vm.Forecast),12*o.Charge(vm.Average*2629800)),16,Accent,true),
+            Live(()=>{
+                if(o.AllPaid)return "";
+                decimal day=vm.Remaining*86400/Math.Max(1,Unix(vm.End)-vm.S.Time);
+                return L("Charts47",day,day*8000/o.Video/60,o.Video);
+            }),Text(L("Charts48"),12,Muted));
+        Add(Pair(Card(totals),forecast,.8),Tariff());
     }
 
     void IndexPage()
@@ -302,26 +288,40 @@ partial class Shell
                 if (date>=month.AddMonths(-1) && date<month) { ru+=totals.Ru.Total; abroad+=totals.Abroad.Total; }
             return ru+abroad==0?null:Stats.Share(ru,ru+abroad);
         }
-        var summary=Stack(Text(L("Charts49"),16,Ink,true),
-            Metric(L("Charts50"),()=>vm.S.Totals.Past.LastOrDefault(x=>x.Key==DateTime.Today.AddDays(-1)).Value.Index),
-            Metric(L("Charts51"),()=>PriorMonth()),
+        var summary=Stack(Text(L("Charts49"),17,Ink,true),Divider(),
+            Split(Stack(Text(L("Charts19"),14,Muted),Live(()=>vm.Size(vm.Amount[0].Total),21,Tone(0),true)),
+                Stack(Text(L("Charts20"),14,Muted),Live(()=>vm.Size(vm.Amount[1].Total),21,Tone(1),true))),
+            Live(()=>L("Coverage",Pct(vm.Total.Total==0?null:Stats.Share(vm.Amount[0].Total+vm.Amount[1].Total,vm.Total.Total))),14,Muted),
+            Divider(),Split(Metric(L("Charts50"),()=>vm.S.Totals.Past.LastOrDefault(x=>x.Key==DateTime.Today.AddDays(-1)).Value.Index),
+                Metric(L("Charts51"),()=>PriorMonth())),
             Split(Metric(L("Charts52"),()=>Daily().Min()),Metric(L("Charts53"),()=>Daily().Max())));
         summary.VerticalAlignment=VerticalAlignment.Center;
-        
-        var trend=Stack();
-        var daysBefore=Array.Empty<(DateTime,double)>();
+        var trend=new Grid();
+        var trendTitle=Text(L("Trend"),17,Ink,true);
+        DateTime[] before=[];
+        TrafficPlot? graph=null;
+        long version=-1;
         void Refresh()
         {
-            var days=vm.Web.GroupBy(r=>r.At.Date).OrderBy(g=>g.Key).Select(g=>(g.Key,Index:g.Index()))
-                .Where(g=>g.Index.HasValue).Select(g=>(g.Key,Value:g.Index.GetValueOrDefault())).ToArray();
-            if(days.SequenceEqual(daysBefore)&&trend.Children.Count>0)return;
-            daysBefore=days;
+            if(version==vm.Version && !vm.Loading)return;
+            version=vm.Version;
+            bool hourly=vm.Until-vm.Begin<=86401;
+            trendTitle.Text=L(hourly?"TrendHour":"Trend");
+            var periods=vm.Web.GroupBy(r=>hourly?r.At.Date.AddHours(r.At.Hour):r.At.Date).OrderBy(g=>g.Key)
+                .Select(g=>(g.Key,Index:g.Index())).Where(g=>g.Index.HasValue).ToArray();
+            var keys=periods.Select(x=>x.Key).ToArray();
+            double[][] values=[periods.Select(x=>x.Index!.Value).ToArray()];
+            if(keys.SequenceEqual(before)&&graph!=null){graph.Set(values);return;}
+            before=keys;
             trend.Children.Clear();
-            if(days.Length<2)trend.Children.Add(Text(L(days.Length==1?"SingleDay":"Charts45"),15,Muted));
-            else trend.Children.Add(Plot([L("Charts54")],[days.Select(g=>g.Value).ToArray()],210,days.Select(g=>g.Key.ToString("dd.MM")).ToArray()));
+            if(keys.Length==0){graph=null;trend.Children.Add(Text(L(vm.Loading?"WaitingForData":"Charts45"),15,Muted));return;}
+            graph=Plot([L("Charts54")],values,double.NaN,keys.Select(k=>k.ToString(hourly?"HH:mm":"dd.MM")).ToArray());
+            trend.Children.Add(graph);
         }
         Refresh();updates.Add(Refresh);
-        Add(Card(Split(gauge,summary,1.1),Divider(),Text(L("Trend"),17,Ink,true),trend));
+        Add(Pane(Pair(gauge,summary,.85,805),true));
+        Fill(Pane(Bottom(trendTitle,trend)),260,650);
+        Add(Pair(Leaders(2),Leaders(1)));
     }
 }
 
