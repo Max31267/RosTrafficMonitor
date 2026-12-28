@@ -40,7 +40,7 @@ static class ReleaseUpdates
 
     static bool busy;
     // Set to false for stable builds.
-    static readonly bool Preview = true;
+    static readonly bool Preview = false;
 
     internal static JsonElement Latest(JsonElement releases, bool preview)
     {
