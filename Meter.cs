@@ -1,8 +1,8 @@
-using Microsoft.Data.Sqlite;
-
 namespace RTN;
 readonly record struct Volume(long Down, long Up)
 {
+    public Volume PerSecond(double elapsed) => elapsed > 0
+        ? new((long)Math.Round(Down / elapsed), (long)Math.Round(Up / elapsed)) : default;
     public long Total => Down + Up;
 
     public long Select(int dir) => dir == 1 ? Down : dir == 2 ? Up : Total;
@@ -95,10 +95,11 @@ sealed class Options
         return At((t < At(0) ? -1 : 0) + shift);
     }
 
+    public decimal Free => AllPaid ? 0 : Limit;
     public decimal Gb(Volume v) => (InOnly ? v.Down : v.Total) / 1_000_000_000m;
     public decimal Charge(decimal gb)
     {
-        var paid = Math.Max(0, gb - (AllPaid ? 0 : Limit));
+        var paid = Math.Max(0, gb - Free);
         return Price * (Round ? Math.Ceiling(paid) : paid);
     }
 
@@ -109,129 +110,3 @@ sealed class Options
 
     public void Save() => Atomic(FileAt("settings.json"), this);
 }
-
-sealed class Store : IDisposable
-{
-    readonly SqliteConnection db = new(new SqliteConnectionStringBuilder { DataSource = FileAt("traffic.db"), Pooling = false }.ToString());
-    SqliteCommand Cmd(string sql)
-    {
-        var c = db.CreateCommand();
-        c.CommandText = sql;
-        return c;
-    }
-
-    public Store()
-    {
-        db.Open();
-        using var c = Cmd("""
- PRAGMA journal_mode=WAL;
- CREATE TABLE IF NOT EXISTS traffic(t INTEGER,c TEXT,a TEXT,d INTEGER,u INTEGER,PRIMARY KEY(t,c,a)) WITHOUT ROWID;
- CREATE TABLE IF NOT EXISTS peaks(t INTEGER PRIMARY KEY,ru INTEGER,foreignBytes INTEGER,misc INTEGER,lan INTEGER,web INTEGER);
- CREATE TABLE IF NOT EXISTS coverage(t INTEGER PRIMARY KEY,n INTEGER);
- """);
-        c.ExecuteNonQuery();
-    }
-
-    public IEnumerable<Row> Read()
-    {
-        using var c = Cmd("SELECT * FROM traffic");
-        using var r = c.ExecuteReader();
-        while (r.Read())
-            yield return new(new(r.GetInt64(0), r.GetString(1), r.GetString(2)), new(r.GetInt64(3), r.GetInt64(4)));
-    }
-
-    public Dictionary<long, long> Coverage()
-    {
-        using var c = Cmd("SELECT * FROM coverage");
-        using var r = c.ExecuteReader();
-        var result = new Dictionary<long, long>();
-        while (r.Read())
-            result.Add(r.GetInt64(0), r.GetInt64(1));
-        return result;
-    }
-
-    public Dictionary<long, long[]> Peaks()
-    {
-        using var c = Cmd("SELECT * FROM peaks");
-        using var r = c.ExecuteReader();
-        var result = new Dictionary<long, long[]>();
-        while (r.Read())
-            result.Add(r.GetInt64(0), [r.GetInt64(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4), r.GetInt64(5)]);
-        return result;
-    }
-
-    public void Write(Dictionary<Key, Volume> batch, Dictionary<long, long> times, Dictionary<long, long[]>? peaks = null)
-    {
-        using var tx = db.BeginTransaction();
-        using var c = Cmd("INSERT INTO traffic VALUES($t,$c,$a,$d,$u) ON CONFLICT DO UPDATE SET d=excluded.d,u=excluded.u");
-        c.Transaction = tx;
-        foreach (var(k, v)in batch)
-        {
-            c.Parameters.Clear();
-            c.Parameters.AddWithValue("$t", k.T);
-            c.Parameters.AddWithValue("$c", k.Country);
-            c.Parameters.AddWithValue("$a", k.App);
-            c.Parameters.AddWithValue("$d", v.Down);
-            c.Parameters.AddWithValue("$u", v.Up);
-            c.ExecuteNonQuery();
-        }
-
-        using var p = Cmd("INSERT OR REPLACE INTO peaks VALUES($t,$a,$b,$c,$d,$e)");
-        p.Transaction = tx;
-        if (peaks != null)
-            foreach (var(t, values)in peaks)
-            {
-                p.Parameters.Clear();
-                p.Parameters.AddWithValue("$t", t);
-                for (int i = 0; i < 5; i++)
-                    p.Parameters.AddWithValue("$" + (char)('a' + i), values[i]);
-                p.ExecuteNonQuery();
-            }
-
-        using var h = Cmd("INSERT OR REPLACE INTO coverage VALUES($t,$n)");
-        h.Transaction = tx;
-        foreach (var(t, n)in times)
-        {
-            h.Parameters.Clear();
-            h.Parameters.AddWithValue("$t", t);
-            h.Parameters.AddWithValue("$n", n);
-            h.ExecuteNonQuery();
-        }
-
-        tx.Commit();
-    }
-
-    public void Compact(int days)
-    {
-        var cutoff = Unix(DateTime.Today.AddDays(-8));
-        var expire = days > 0 ? Unix(DateTime.Today.AddDays(-days)) : 0;
-        using var tx = db.BeginTransaction();
-        using var c = Cmd("""
- DELETE FROM traffic WHERE t<$expire;
- DELETE FROM coverage WHERE t<$expire;
- DELETE FROM peaks WHERE t<$expire;
- CREATE TEMP TABLE hours AS SELECT t-t%3600 t,sum(n) n FROM coverage WHERE t<$cut GROUP BY 1;
- DELETE FROM coverage WHERE t<$cut;
- INSERT INTO coverage SELECT * FROM hours;
- DROP TABLE hours;
- CREATE TEMP TABLE old AS SELECT t-t%3600 t,c,a,sum(d) d,sum(u) u FROM traffic WHERE t<$cut GROUP BY 1,c,a;
- DELETE FROM traffic WHERE t<$cut;
- INSERT INTO traffic SELECT * FROM old;
- DROP TABLE old;
- """);
-        c.Transaction = tx;
-        c.Parameters.AddWithValue("$cut", cutoff);
-        c.Parameters.AddWithValue("$expire", expire);
-        c.ExecuteNonQuery();
-        tx.Commit();
-    }
-
-    public void Reset()
-    {
-        using var c = Cmd("DELETE FROM traffic;DELETE FROM coverage;DELETE FROM peaks;");
-        c.ExecuteNonQuery();
-    }
-
-    public void Dispose() => db.Dispose();
-}
-

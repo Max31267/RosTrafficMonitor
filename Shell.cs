@@ -191,8 +191,9 @@ partial class Shell : Window
 
     string Debt => o.Humor ? L("Shell285") : L("Shell286");
 
-    public Shell(Options options, Engine source, bool smoke = false, bool hidden = false)
+    public Shell(Options options, Engine source, bool smoke = false, bool hidden = false, NotificationService? previous = null)
     {
+        if (previous != null) notifications = previous;
         Language=System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.Name);
         UseLayoutRounding = true;
         SnapsToDevicePixels = true;
@@ -201,7 +202,7 @@ partial class Shell : Window
         o = options;
         engine = source;
         vm = new(engine, o);
-        vm.Update();
+        vm.RefreshLive();
         Title = L("Desktop95");
         FontFamily = new("Segoe UI Variable Text, Segoe UI");
         Width = Math.Min(1370, SystemParameters.WorkArea.Width * .94);
@@ -209,9 +210,10 @@ partial class Shell : Window
         MinWidth = 880;
         MinHeight = 590;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        Icon = System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!)!.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        using var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
+        if (ico != null) Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
         SetupTray(smoke);
-        Theme();
+        if(!hidden) Theme();
         if (!o.Configured) Wizard(0);
         else if (!hidden) Go(0);
         timer.Tick += (_, _) => Safe(Pulse);
@@ -239,28 +241,23 @@ partial class Shell : Window
             if (!IsVisible && o.Configured)
             {
                 updates.Clear();
+                statusLine=null;
                 Content = null;
                 body = new StackPanel();
                 icons.Clear();
-                _ = ReleaseDashboard();
+                vm.Release();
+                engine.Sites.Visible=false;
             }
             else if (IsVisible && Content == null && o.Configured)
+            {
+                if (Application.Current.Resources.MergedDictionaries.Count==0) Theme();
                 Go(page);
+            }
         };
     }
 
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
-    async Task ReleaseDashboard()
-    {
-        await Task.Delay(1500);
-        if (!IsVisible && !quitting)
-        {
-            // Release detached charts and their native backing buffers once per hide.
-            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
-        }
-    }
-
     void Backdrop()
     {
         var handle = new System.Windows.Interop.WindowInteropHelper(this).Handle;
@@ -294,13 +291,20 @@ partial class Shell : Window
         Backdrop();
     }
 
+    TextBlock? statusLine;
     void Pulse()
     {
-        vm.Update();
+        bool visible=IsVisible && o.Configured;
+        if (visible) vm.Update(page,page==0 && interval==4);
+        else vm.RefreshLive();
         BackgroundTick();
-        if (IsVisible)
-            foreach (var a in updates.ToArray())
-                a();
+        if (visible && vm.Loading && statusLine!=null)
+            statusLine.Text = vm.Status+"    /    "+L("WaitingForData");
+        if (visible && !vm.Loading)
+        {
+            if (waitingForReport) { Go(8); return; }
+            foreach (var a in updates.ToArray()) a();
+        }
     }
 
     TextBlock Glyph(int code,Brush color)
@@ -358,11 +362,15 @@ partial class Shell : Window
         grid.CanUserResizeRows=false;
     }
 
+    bool waitingForReport;
     void Go(int index)
     {
         page = index;
         updates.Clear();
-        vm.Update();
+        engine.Sites.Visible=index==11;
+        if (index!=8 || !waitingForReport) vm.Release();
+        vm.Update(index,index==0 && interval==4);
+        waitingForReport=index==8 && vm.Loading;
         var nav = Stack();
         var logo = Line(new Image {Source=Brand(),Width=40,Height=40,Margin=M(4)},
             Stack(Text(L("Preferences156"),20,Ink,true),Text(L("Desktop95"),12,Muted)));
@@ -457,7 +465,7 @@ partial class Shell : Window
                 Awards();
                 break;
             case 8:
-                Report();
+                if (waitingForReport) Add(Text(L("WaitingForData"))); else Report();
                 break;
             case 9:
                 Messages();
@@ -471,7 +479,7 @@ partial class Shell : Window
         var root = new DockPanel();
         DockPanel.SetDock(left, Dock.Left);
         root.Children.Add(left);
-        var status=Live(()=>vm.Status,13,Muted);
+        var status=statusLine=Live(()=>vm.Status,13,Muted);
         var lamp=new System.Windows.Shapes.Ellipse{Width=8,Height=8,Margin=M(8)};
         void Signal()=>lamp.Fill=engine.Net.Paused?Muted:engine.Net.Active?Accent:Tone(1);
         Signal();updates.Add(Signal);

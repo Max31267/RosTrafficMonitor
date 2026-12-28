@@ -8,7 +8,7 @@ using PacketDotNet;
 
 namespace RTN;
 readonly record struct Flow(IPAddress LocalIp, int Port, IPAddress Remote, int Peer, int Protocol);
-readonly record struct Frame(Flow Socket, bool Incoming, int Size, long Time, Hint? Info = null);
+readonly record struct Frame(Flow Socket, bool Incoming, int Size, long Time, Hint? Info = null, int Generation = 0);
 static class Decoder
 {
     // A capture thread sees many consecutive packets for the same endpoints.
@@ -139,6 +139,8 @@ sealed class Network
     readonly Dictionary<string, (LibPcapLiveDevice device, string ips, long baseline)> opened = new();
     public volatile bool Paused, Active;
     public volatile string Status = "", Fault = "";
+    public volatile int Generation;
+    public void ResetGeneration() => Interlocked.Increment(ref Generation);
     public long Lost, Dropped, WindowsBytes, Seen;
     long closedDrops, pausedBytes;
     public volatile string[] Selected = [];
@@ -146,6 +148,12 @@ sealed class Network
     {
         try
         {
+            if(Paused && opened.Count==0)
+            {
+                Active=false;
+                Status="";
+                return;
+            }
             var all = Adapters().Where(n => n.OperationalStatus == OperationalStatus.Up).ToArray();
             var ids = Selected;
             var desired = all.Where(n => ids.Length == 0 ? Physical(n) : ids.Contains(n.Id)).ToArray();
@@ -186,7 +194,10 @@ sealed class Network
                             Interlocked.Exchange(ref Seen, 0);
                         var dev = LibPcapLiveDeviceList.New().FirstOrDefault(d => d.Name.Contains(n.Id, StringComparison.OrdinalIgnoreCase));
                         if (dev == null)
+                        {
+                            Fault = "Npcap · интерфейс недоступен";
                             continue;
+                        }
                         var local = sets[n.Id];
                         try
                         {
@@ -194,10 +205,11 @@ sealed class Network
                             var link = dev.LinkType;
                             dev.OnPacketArrival += (_, e) =>
                             {
+                                int epoch=Generation;
                                 if (Decoder.Parse(e.Data, link, local, Now, out var frame))
                                 {
                                     Interlocked.Add(ref Seen, frame.Size);
-                                    if (!Queue.Writer.TryWrite(frame))
+                                    if (!Queue.Writer.TryWrite(frame with { Generation=epoch }))
                                         Interlocked.Increment(ref Lost);
                                 }
                             };
@@ -241,8 +253,9 @@ sealed class Network
         {
             closedDrops += dev.Statistics?.DroppedPackets ?? 0;
         }
-        catch
+        catch(Exception ex)
         {
+            Fault="Npcap · "+ex.GetType().Name;
         }
 
         try

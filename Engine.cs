@@ -2,147 +2,151 @@ using Microsoft.Win32;
 using System.Net.NetworkInformation;
 
 namespace RTN;
-record Sample(long Time, Volume[] Values);
-record Snapshot(long Time, Row[] History, Row[] Live, Sample[] Seconds, Dictionary<long, long> Coverage, long Streak, long Session)
-{
-    public Dictionary<long, long[]> Peaks { get; init; } = new();
-
-    public long Peak(long from, long till, int i = 4) => Peaks.Where(p => p.Key >= from && p.Key < till).Select(p => p.Value[i]).DefaultIfEmpty().Max();
-    public static Snapshot Empty => new(Now, [], [], [], new(), 0, Now);
-
-    public long Active(long from, long till) => Coverage.Where(k => k.Key >= from && k.Key < till).Sum(k => k.Value);
-}
 
 sealed class Engine : IDisposable
 {
     public readonly Network Net = new();
     public readonly Geo Geo = new();
     public readonly SiteMeter Sites = new();
-    public void ClearSites(){lock(gate) Sites.Clear();}
+    public void ClearSites() { lock (gate) Sites.Clear(); }
     readonly Owners owners = new();
     readonly Options options;
     readonly CancellationTokenSource stop = new();
     readonly Store store = new();
-    readonly Dictionary<Key, Volume> ledger;
-    readonly Dictionary<long, long> coverage;
-    readonly Dictionary<long, long[]> peaks;
+    CounterBook book;
+    Timeline timeline;
     readonly Dictionary<long, long[]> peakChanges = new();
     readonly Dictionary<Key, Volume> changed = new();
+    readonly Dictionary<Key, Volume> hot = new();
     readonly Dictionary<long, long> minutes = new();
-    readonly Dictionary<Key, Volume> second = new();
-    readonly Queue<Sample> samples = new();
-    readonly Lock gate = new();
+    Dictionary<Key, Volume> second = new(), spare = new();
+    // gate protects ingestion only. No SQLite operation runs under gate.
+    readonly Lock gate = new(), accounting = new(), writing = new();
     readonly Task capture, reader, tick;
+    Task save = Task.CompletedTask, geoUpdate = Task.CompletedTask;
     public volatile Snapshot Current = Snapshot.Empty;
-    public volatile string Error = "";
+    public volatile string Error = "", WriteError = "", OwnerError = "";
     int restart = 1;
-    long session = Now, streak, last = Now;
+    long session, boundary, streak, last, revision;
+    long sampled = Stopwatch.GetTimestamp();
     public Engine(Options o)
     {
         options = o;
+        Sites.Visible = false;
         store.Compact(o.Keep);
-        peaks = store.Peaks();
-        ledger = store.Read().ToDictionary(r => r.K, r => r.V);
-        coverage = store.Coverage();
-        // Use a fresh key for a session beginning midway through an existing minute.
-        if (ledger.Keys.Any(k => k.T == session))
-            session++;
+        last = Now;
+        session = boundary = store.FreshSession(last);
+        book = new(store, last, session);
+        timeline = new(store.Peaks(), book.Coverage);
+        Current = new(last, [], 0, session, book.Get(last), timeline, 0, 0, 0);
+        sampled = Stopwatch.GetTimestamp();
         Net.Selected = o.Ids;
         Net.Paused = !o.Configured;
         NetworkChange.NetworkAddressChanged += Change;
         SystemEvents.PowerModeChanged += Power;
-        capture = Task.Run(async () =>
-        {
-            long update = 0, refresh = 0, lastSeen = 0;
-            while (!stop.IsCancellationRequested)
-            {
-                if (Interlocked.Exchange(ref restart, 0) == 1)
-                    Net.Refresh(true);
-                else if (Now >= refresh)
-                {
-                    Net.Refresh();
-                    refresh = Now + 5;
-                }
-
-                if (Net.Active && Net.Seen != lastSeen)
-                    try
-                    {
-                        lastSeen = Net.Seen;
-                        owners.Refresh();
-                    }
-                    catch
-                    {
-                    }
-
-                if (o.AutoGeo && Now >= update)
-                {
-                    update = Now + 3600;
-                    if (Geo.Date == "—" || !Geo.Date.StartsWith(DateTime.UtcNow.ToString("yyyy-MM")))
-                        _ = Task.Run(async () =>
-                        {
-                            try
-                            {
-                                await Geo.Install();
-                            }
-                            catch
-                            {
-                            }
-                        });
-                }
-
-                await Task.Delay(1000);
-            }
-
-            Net.Stop();
-        });
+        capture = Task.Run(Capture);
         reader = Task.Run(async () =>
         {
-            await foreach (var f in Net.Queue.Reader.ReadAllAsync())
+            try { await Consume(); }
+            catch (Exception ex)
             {
-                var cc = Geo.Find(f.Socket.Remote);
-                var name = owners.Get(f.Socket);
-                var v = f.Incoming ? new Volume(f.Size, 0) : new Volume(0, f.Size);
-                lock (gate)
-                {
-                    long t = Math.Max(session, f.Time - f.Time % 60);
-                    Key k = new(t, cc, name);
-                    ledger[k] = changed[k] = ledger.GetValueOrDefault(k) + v;
-                    second[k] = second.GetValueOrDefault(k) + v;
-                    try { Sites.Add(f,v,cc=="LAN"); }
-                    catch (Exception e) { Error=e.Message; }
-                }
+                Error = "Обработка остановлена · " + ex.GetType().Name;
+                Net.Paused = true;
+                Restart();
             }
         });
-        tick = Task.Run(async () =>
+        tick = Task.Run(Timer);
+    }
+
+    async Task Capture()
+    {
+        long update = 0, refresh = 0, lastSeen = 0;
+        try
         {
-            long flush = Now;
-            DateTime today = DateTime.Today;
             while (!stop.IsCancellationRequested)
+            {
+                bool reset = Interlocked.Exchange(ref restart, 0) == 1;
+                if (reset || (!Net.Paused && Now >= refresh))
+                {
+                    Net.Refresh(reset);
+                    refresh = Now + 5;
+                }
+                if (Net.Active && Net.Seen != lastSeen)
+                {
+                    lastSeen = Net.Seen;
+                    try { owners.Refresh(); OwnerError = ""; }
+                    catch (Exception ex) { OwnerError = "IP Helper · " + ex.GetType().Name; }
+                }
+                if (options.AutoGeo && Now >= update && geoUpdate.IsCompleted)
+                {
+                    update = Now + 3600;
+                    if (!Geo.Date.StartsWith(DateTime.UtcNow.ToString("yyyy-MM")))
+                        geoUpdate = Task.Run(UpdateGeo);
+                }
+                await Task.Delay(1000, stop.Token);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) { Error = "Capture · " + ex.GetType().Name; }
+        finally { Net.Stop(); }
+    }
+
+    async Task UpdateGeo()
+    {
+        try { await Geo.Install(); }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
+        catch (Exception ex) { Geo.Error = "GeoIP · " + ex.GetType().Name; }
+    }
+
+    async Task Consume()
+    {
+        await foreach (var f in Net.Queue.Reader.ReadAllAsync())
+        {
+            string cc = Geo.Find(f.Socket.Remote), name = owners.Get(f.Socket);
+            var v = f.Incoming ? new Volume(f.Size, 0) : new Volume(0, f.Size);
+            lock (gate)
+            {
+                if (f.Generation != Net.Generation) continue;
+                Key k = new(Math.Max(session, f.Time - f.Time % 60), cc, name);
+                second[k] = second.GetValueOrDefault(k) + v;
+                try { Sites.Add(f, v, cc == "LAN"); }
+                catch (Exception ex) { Error = "Sites · " + ex.GetType().Name; }
+            }
+        }
+    }
+
+    async Task Timer()
+    {
+        long flush = Now;
+        DateTime day = DateTime.Today;
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stop.Token))
             {
                 try
                 {
                     Publish();
-                    if (Now - flush >= 10)
+                    if ((Now - flush >= 10 || day != DateTime.Today) && save.IsCompleted)
                     {
-                        Flush();
+                        bool rollover = day != DateTime.Today;
                         flush = Now;
-                        Error = "";
-                    }
-
-                    if (today != DateTime.Today)
-                    {
-                        Compact();
-                        today = DateTime.Today;
+                        save = Task.Run(() =>
+                        {
+                            try
+                            {
+                                if (rollover) Compact(); else Flush();
+                                WriteError = "";
+                                if (rollover) day = DateTime.Today;
+                            }
+                            catch (Exception ex) { WriteError = "SQLite · " + ex.GetType().Name; }
+                        });
                     }
                 }
-                catch (Exception e)
-                {
-                    Error = e.Message;
-                }
-
-                await Task.Delay(1000);
+                catch (Exception ex) { Error = "Tick · " + ex.GetType().Name; }
             }
-        });
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
     }
 
     void Change(object? s, EventArgs e) => Restart();
@@ -164,115 +168,147 @@ sealed class Engine : IDisposable
         Restart();
     }
 
-    static Row[] Rows(Dictionary<Key, Volume> source) => source.Select(k => new Row(k.Key, k.Value)).ToArray();
-    void Publish()
+
+    internal void Publish()
     {
-        long now = Now;
-        lock (gate)
+        lock (accounting)
         {
-            Sites.Publish(now);
-            var rows = Rows(second);
-            second.Clear();
-            if (Net.Active && !Net.Paused && now - last is> 0 and <= 2)
+            long now = Now, stamp = Stopwatch.GetTimestamp();
+            double elapsed = Math.Max(.001, Stopwatch.GetElapsedTime(sampled, stamp).TotalSeconds);
+            sampled = stamp;
+            lock (gate)
+            {
+                (second, spare) = (spare, second);
+                Sites.Publish(now, elapsed);
+            }
+            var live = new Row[spare.Count];
+            int pos = 0;
+            var bytes = new Volume[4];
+            foreach (var (source, v) in spare)
+            {
+                var k = source.T < boundary ? source with { T = boundary } : source;
+                hot[k] = changed[k] = hot.GetValueOrDefault(k) + v;
+                var row = new Row(k, v);
+                book.Add(row);
+                bytes[row.Cat] += v;
+                live[pos++] = new(k, v.PerSecond(elapsed));
+            }
+            if (pos != 0) revision++;
+            spare.Clear();
+            if (Net.Active && !Net.Paused && now - last is > 0 and <= 2)
             {
                 for (long t = last; t < now; t++)
                 {
                     long m = t - t % 60;
-                    minutes[m] = coverage[m] = Math.Min(60, coverage.GetValueOrDefault(m) + 1);
+                    minutes[m] = book.Observe(m);
+                    timeline.Observe(m, minutes[m]);
                     streak++;
                 }
             }
-            else if (!Net.Active || now - last > 2 || Net.Paused)
-                streak = 0;
+            else if (!Net.Active || Net.Paused || now - last > 2) streak = 0;
             last = now;
-            var values = new Volume[4];
-            foreach (var r in rows)
-                values[r.Cat] += r.V;
-            samples.Enqueue(new(now, values));
-            while (samples.Count > 3600 || samples.Peek().Time < now - 3600)
-                samples.Dequeue();
+            var foreign = bytes[1];
+            for (int i = 0; i < 4; i++) bytes[i] = bytes[i].PerSecond(elapsed);
             long bucket = Math.Max(session, now - now % 3600);
-            var max = peaks.GetValueOrDefault(bucket, new long[5]).ToArray();
+            var max = timeline.Previous(bucket);
+            bool updated = false;
             for (int i = 0; i < 5; i++)
-                max[i] = Math.Max(max[i], i < 4 ? values[i].Total : values.Take(3).Sum(v => v.Total));
-            peaks[bucket] = peakChanges[bucket] = max;
-            Current = new(now, Rows(ledger), rows, samples.ToArray(), new(coverage), streak, session)
             {
-                Peaks = new(peaks)
-            };
+                long rate = i < 4 ? bytes[i].Total : bytes[0].Total + bytes[1].Total + bytes[2].Total;
+                if (rate > max[i]) { max[i] = rate; updated = true; }
+            }
+            if (updated) peakChanges[bucket] = max;
+            timeline.Record(new(now, bytes, foreign), bucket, max);
+            var fast = timeline.LastMinute(now);
+            Current = new(now, live, streak, session, book.Get(now), timeline, fast.down, fast.bytes, revision);
         }
     }
 
-    readonly Lock writing = new();
-    void Flush()
+    // The archive query ends before Cut. Rows at or after Cut are absolute
+    // values, even if an earlier checkpoint already persisted some of them.
+    public (long Cut, Row[] Rows) Window()
+    {
+        lock (accounting) return (boundary, hot.Select(x => new Row(x.Key, x.Value)).ToArray());
+    }
+
+    internal void Flush()
     {
         lock (writing)
         {
             Dictionary<long, long[]> p;
             Dictionary<Key, Volume> b;
             Dictionary<long, long> m;
-            lock (gate)
+            long cut;
+            lock (accounting)
             {
                 p = new(peakChanges);
                 b = new(changed);
                 m = new(minutes);
+                cut = Math.Max(boundary, last - last % 60 - 60);
             }
-
-            if (b.Count + m.Count == 0)
-                return;
-            store.Write(b, m, p);
-            lock (gate)
+            if (b.Count + m.Count + p.Count != 0) store.Write(b, m, p);
+            lock (accounting)
             {
-                foreach (var(t, arr)in p)
-                    if (peakChanges[t] == arr)
-                        peakChanges.Remove(t);
-                foreach (var(k, v)in b)
-                    if (changed[k] == v)
-                        changed.Remove(k);
-                foreach (var(k, n)in m)
-                    if (minutes[k] == n)
-                        minutes.Remove(k);
+                foreach (var (t, arr) in p)
+                    if (peakChanges[t] == arr) peakChanges.Remove(t);
+                foreach (var (k, v) in b)
+                    if (changed[k] == v) changed.Remove(k);
+                foreach (var (k, n) in m)
+                    if (minutes[k] == n) minutes.Remove(k);
+                foreach (var k in changed.Keys) cut = Math.Min(cut, k.T);
+                if (cut <= boundary) return;
+                boundary = cut;
+                foreach (var k in hot.Keys.Where(k => k.T < cut).ToArray()) hot.Remove(k);
             }
         }
+    }
+
+    public bool TryWindow(out (long Cut, Row[] Rows) result)
+    {
+        result = default;
+        if (!accounting.TryEnter()) return false;
+        try { result = Window(); return true; }
+        finally { accounting.Exit(); }
     }
 
     void Compact()
     {
         lock (writing)
-            lock (gate)
+            lock (accounting)
             {
                 Flush();
                 store.Compact(options.Keep);
-                ledger.Clear();
-                foreach (var r in store.Read())
-                    ledger[r.K] = r.V;
-                coverage.Clear();
-                foreach (var x in store.Coverage())
-                    coverage.Add(x.Key, x.Value);
-                peaks.Clear();
-                foreach (var x in store.Peaks())
-                    peaks.Add(x.Key, x.Value);
+                var next = new CounterBook(store, Now, session, Current.Totals.BeforeSession);
+                timeline.Refresh(store, next.Coverage);
+                book = next;
+                revision++;
             }
     }
 
     public void Reset()
     {
         lock (writing)
-            lock (gate)
+            lock (accounting)
             {
                 store.Reset();
-                Sites.Clear();
-                ledger.Clear();
-                peaks.Clear();
-                peakChanges.Clear();
-                coverage.Clear();
-                samples.Clear();
+                var next = new CounterBook(store, Now, Now);
+                lock (gate)
+                {
+                    Net.ResetGeneration();
+                    Sites.Clear();
+                    second.Clear();
+                    spare.Clear();
+                    session = boundary = last = Now;
+                }
+                book = next;
+                timeline = new(new(), new());
+                hot.Clear();
                 changed.Clear();
+                peakChanges.Clear();
                 minutes.Clear();
-                second.Clear();
-                session = Now;
                 streak = 0;
-                Current = Snapshot.Empty;
+                sampled = Stopwatch.GetTimestamp();
+                Current = new(last, [], 0, session, book.Get(last), timeline, 0, 0, ++revision);
             }
     }
 
@@ -281,12 +317,19 @@ sealed class Engine : IDisposable
         NetworkChange.NetworkAddressChanged -= Change;
         SystemEvents.PowerModeChanged -= Power;
         stop.Cancel();
-        Task.WaitAll(capture, reader, tick);
-        Publish();
-        Flush();
-        store.Dispose();
-        Geo.Dispose();
-        stop.Dispose();
+        Geo.Cancel();
+        try
+        {
+            Task.WaitAll(capture, reader, tick);
+            Task.WaitAll(save, geoUpdate);
+            Publish();
+            Flush();
+        }
+        finally
+        {
+            store.Dispose();
+            Geo.Dispose();
+            stop.Dispose();
+        }
     }
 }
-

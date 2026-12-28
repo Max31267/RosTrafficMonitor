@@ -1,40 +1,21 @@
-using LiveChartsCore;
-using LiveChartsCore.SkiaSharpView;
-using LiveChartsCore.SkiaSharpView.Painting;
-using LiveChartsCore.SkiaSharpView.WPF;
-using SkiaSharp;
-using System.Collections.ObjectModel;
-
 namespace RTN;
 partial class Shell
 {
     int interval, dir;
-    static SolidColorPaint Paint(string color, float w = 1) => new(SKColor.Parse(color), w);
     Grid Ring(Func<Row[]> get, double height = 224, bool live = true)
     {
         var g = new Grid
         {
             Height = height
         };
-        var values = Enumerable.Range(0, 4).Select(_ => new ObservableCollection<double> { 0 }).ToArray();
-        var pie = new PieChart
-        {
-            Background = PanelBrush,
-            Series = values.Select((a, i) => new PieSeries<double> { Values = a, Name = i < 3 ? Neutral[i] : "—", InnerRadius = height * .34, Fill = Paint(i < 3 ? colors[i] : "#36455A"), Stroke = null, Pushout = 0 }).ToArray()
-        };
+        var pie = new TrafficRing([Tone(0),Tone(1),Tone(2),Rule]);
         var label = Text("", height / 10, Ink, true);
         label.HorizontalAlignment = HorizontalAlignment.Center;
         void Tick()
         {
             var rows = get();
             long total = rows.SumV().Total;
-            for (int i = 0; i < 4; i++)
-            {
-                double x = i == 3 ? (total == 0 ? 1 : 0) : rows.Where(r => r.Cat == i).SumV().Total;
-                if (values[i][0] != x)
-                    values[i][0] = x;
-            }
-
+            pie.Set(rows,vm.Size);
             label.Text = vm.Size(total);
         }
 
@@ -46,33 +27,8 @@ partial class Shell
         return g;
     }
 
-    CartesianChart Plot(string[] names, double[][] data, double height = 190, string[]? labels = null)
-    {
-        var axis = new Axis
-        {
-            LabelsPaint = Paint(o.Light?"#506064":"#AFBABC"),
-            TextSize = 11,
-            Labels = labels,
-            IsVisible = labels != null
-        };
-        return new CartesianChart
-        {
-            Background = PanelBrush,
-            Height = height,
-            AnimationsSpeed = TimeSpan.FromMilliseconds(280),
-            XAxes = [axis],
-            YAxes = [new Axis
-            {
-                MinLimit = 0,
-                LabelsPaint = Paint(o.Light?"#506064":"#AFBABC"),
-                TextSize = 11,
-                SeparatorsPaint = Paint(o.Light?"#DFE6E6":"#353B3D")
-            }
-
-            ],
-            Series = data.Select((v, i) => new LineSeries<double> { Name = names[i], Values = v, Stroke = Paint(colors[i], 2.5f), Fill = new SolidColorPaint(SKColor.Parse(colors[i]).WithAlpha(20)), GeometrySize = v.Length==1?10:0, LineSmoothness = .28 }).ToArray()
-        };
-    }
+    TrafficPlot Plot(string[] names, double[][] data, double height = 190, string[]? labels = null) =>
+        new(names,data,labels,[Tone(0),Tone(1),Tone(2)],Muted,Rule){Height=height};
 
     UIElement SpeedGraph()
     {
@@ -84,11 +40,12 @@ partial class Shell
             3600,
             86400
         }[interval], step = span == 86400 ? 300 : Math.Max(1, span / 150), count = span / step;
-        var chart = Plot(Neutral[..2], [[], []],164);
+        var chart = Plot(Neutral[..3], [[], [], []],164);
         void Refresh()
         {
             var data = new[]
             {
+                new double[count],
                 new double[count],
                 new double[count]
             };
@@ -100,15 +57,13 @@ partial class Shell
             }
 
             if (span == 86400)
-                foreach (var row in vm.S.History.Where(r => r.Cat < 2))
+                foreach (var row in vm.Chart.Where(r => r.Cat < 3))
                     Put(row.K.T, row.Cat, row.V.Select(dir));
             else
-                foreach (var s in vm.S.Seconds)
-                    for (int i = 0; i < 2; i++)
+                foreach (var s in vm.S.Line.Recent(first))
+                    for (int i = 0; i < 3; i++)
                         Put(s.Time, i, s.Values[i].Select(dir));
-            int j = 0;
-            foreach (var series in chart.Series.Cast<LineSeries<double>>())
-                series.Values = data[j++];
+            chart.Set(data);
         }
 
         Refresh();
@@ -120,7 +75,7 @@ partial class Shell
             var value=Live(()=>vm.SpeedText(down?vm.Rate.Down:vm.Rate.Up),24,Ink,true);
             return Stack(Row(Glyph(down?0xe896:0xe898,Accent),Text(L(down?"Download":"Upload"),13,Muted)),value);
         }
-        var legend=Line(Text("●  "+L("Charts19"),13,Tone(0)),Text("●  "+L("Charts20"),13,Tone(1)));
+        var legend=Line(Text("●  "+L("Charts19"),13,Tone(0)),Text("●  "+L("Charts20"),13,Tone(1)),Text("●  "+Neutral[2],13,Tone(2)));
         return Card(Ends(Text(L("Charts13"),18,Ink,true),controls),Split(Speed(true),Speed(false)),chart,
             Ends(legend,Live(()=>Local(vm.S.Time-span).ToString("HH:mm:ss")+"  —  "+Local(vm.S.Time).ToString("HH:mm:ss"),12,Muted)));
     }
@@ -131,13 +86,13 @@ partial class Shell
         var tariff=Card(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
             Live(()=>L("Charts23",vm.Used,o.Limit),24,Ink,true),
             Bar(()=>(double)vm.Percent,colors[1]),
-            Live(()=>L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
+            Live(()=>o.AllPaid ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
             Text(Debt,16,Ink,true),CostDisplay(),
             Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),13,Muted),
             Text(L("Charts32"),12,Muted));
         var speed=SpeedGraph();
         var total=Live(()=>vm.Size(vm.Total.Total),26,Ink,true);
-        var peak=Live(()=>vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),26,Ink,true);
+        var peak=Live(()=>(vm.Period==1 && vm.S.Session>vm.Begin ? "≈ " : "")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),26,Ink,true);
         var share=Live(()=>Pct(Stats.Share(vm.Amount[1].Total,vm.Total.Total)),26,Tone(1),true);
         var summary=new System.Windows.Controls.Primitives.UniformGrid{Columns=3,Margin=new(6,0,6,12)};
         summary.Children.Add(Stack(Text(L("Charts21"),13,Muted),total));
@@ -275,8 +230,9 @@ partial class Shell
 
     void Limits()
     {
-        Add(Split(Money(), Card(Live(() => L("Charts33", vm.Start, vm.End.AddDays(-1), vm.Used, o.Limit, vm.Percent), 18), Bar(() => (double)vm.Percent, colors[1]), Live(() => L("Charts34", vm.Remaining, Math.Max(0, vm.Used - o.Limit))), Live(() => string.Join("     ", new[] { L("Charts35"), L("Charts36"), L("Charts37"), L("Charts38") }.Select((name, i) => name + "  " + o.Cost(vm.Foreign, new[] { vm.S.Session, Unix(DateTime.Today), Unix(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)), 0 }[i], vm.S.Time + 1).ToString("N4") + " ₽"))), Text(L("Charts39"), 12, Muted)),.65), Card(Text(o.Humor ? L("Charts40") : L("Charts41"), 18, Ink, true), Live(() => L("Charts42") + vm.BudgetEnd(vm.Current)), Live(() => L("Charts43") + vm.BudgetEnd(vm.Average)), Live(() => L("Charts44") + vm.Eta(vm.Remaining, vm.Average)), Live(() => vm.Average < 0 ? L("ForecastPending") : L("Charts46", vm.Forecast, o.Charge(vm.Forecast), 12 * o.Charge(vm.Average * 2629800))), Live(() =>
+        Add(Split(Money(), Card(Live(() => L(o.AllPaid ? "PaidPeriod" : "Charts33", vm.Start, vm.End.AddDays(-1), vm.Used, o.Limit, vm.Percent), 18), Bar(() => (double)vm.Percent, colors[1]), Live(() => o.AllPaid ? L("PaidTraffic",vm.Used) : L("Charts34", vm.Remaining, Math.Max(0, vm.Used - o.Limit))), Live(() => string.Join("     ", new[] { L("Charts35"), L("Charts36"), L("Charts37"), L("Charts38") }.Select((name, i) => name + "  " + vm.Billing.Cost(o,vm.S, new[] { vm.S.Session, Unix(DateTime.Today), Unix(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)), 0 }[i], vm.S.Time + 1).ToString("N4") + " ₽"))), Text(L("Charts39"), 12, Muted)),.65), Card(Text(o.Humor ? L("Charts40") : L("Charts41"), 18, Ink, true), Live(() => L("Charts42") + vm.BudgetEnd(vm.Current)), Live(() => L("Charts43") + vm.BudgetEnd(vm.Average)), Live(() => o.AllPaid ? "" : L("Charts44") + vm.Eta(vm.Remaining, vm.Average)), Live(() => vm.Average < 0 ? L("ForecastPending") : L("Charts46", vm.Forecast, o.Charge(vm.Forecast), 12 * o.Charge(vm.Average * 2629800))), Live(() =>
         {
+            if (o.AllPaid) return "";
             var day = vm.Remaining * 86400 / Math.Max(1, Unix(vm.End) - vm.S.Time);
             return L("Charts47", day, day * 8000 / o.Video / 60, o.Video);
         }), Text(L("Charts48"), 12, Muted)), Tariff());
@@ -338,10 +294,17 @@ partial class Shell
         var gauge=Stack(new Viewbox{Child=dial,StretchDirection=StretchDirection.DownOnly,Height=204},percent,rank);
         var month=new DateTime(DateTime.Today.Year,DateTime.Today.Month,1);
         UIElement Metric(string title,Func<double?> read)=>Stack(Text(title.Trim(),14,Muted),Live(()=>Pct(read()),18,Ink,true));
-        double?[] Daily()=>vm.S.History.GroupBy(r=>r.At.Date).Select(g=>g.Index()).ToArray();
+        IEnumerable<double?> Daily()=>vm.S.Totals.Past.Select(x=>x.Value.Index).Append(vm.S.Totals.Today.Index);
+        double? PriorMonth()
+        {
+            long ru=0,abroad=0;
+            foreach(var (date,totals) in vm.S.Totals.Past)
+                if (date>=month.AddMonths(-1) && date<month) { ru+=totals.Ru.Total; abroad+=totals.Abroad.Total; }
+            return ru+abroad==0?null:Stats.Share(ru,ru+abroad);
+        }
         var summary=Stack(Text(L("Charts49"),16,Ink,true),
-            Metric(L("Charts50"),()=>vm.S.History.Where(r=>r.At.Date==DateTime.Today.AddDays(-1)).Index()),
-            Metric(L("Charts51"),()=>vm.S.History.Between(Unix(month.AddMonths(-1)),Unix(month)).Index()),
+            Metric(L("Charts50"),()=>vm.S.Totals.Past.LastOrDefault(x=>x.Key==DateTime.Today.AddDays(-1)).Value.Index),
+            Metric(L("Charts51"),()=>PriorMonth()),
             Split(Metric(L("Charts52"),()=>Daily().Min()),Metric(L("Charts53"),()=>Daily().Max())));
         summary.VerticalAlignment=VerticalAlignment.Center;
         

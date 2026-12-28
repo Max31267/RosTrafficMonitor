@@ -11,14 +11,9 @@ partial class Shell
         string Best(Func<Row, string> key, bool foreign = false) => data.Where(r => !foreign || r.Cat == 1).GroupBy(key).MaxBy(g => g.SumV().Total)?.Key ?? "—";
         var from = vm.Begin;
         var to = vm.Until;
-        long prior = from - (to - from);
-        if (vm.Period is 5 or 6)
-            prior = Unix(Local(from).AddMonths(-1));
-        if (vm.Period == 9)
-            prior = Unix(Local(from).AddYears(-1));
-        var previous = vm.S.History.Web().Between(prior, Math.Min(from, prior + (to - from))).SumV().Total;
+        var previous=vm.Previous;
         var peak = vm.S.Peak(from, to);
-        return[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (L("Reports171"), o.Cost(vm.Foreign, from, to).ToString("N4") + " ₽"), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
+        return[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (L("Reports171"), vm.PeriodCost().ToString("N4") + " ₽"), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
     }
 
     Grid Poster(int i, int w, int h)

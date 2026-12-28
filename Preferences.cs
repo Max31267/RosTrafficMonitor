@@ -211,6 +211,7 @@ partial class Shell
             if (MessageBox.Show(L("Preferences155"), L("Preferences156"), MessageBoxButton.YesNo) == MessageBoxResult.Yes)
             {
                 engine.Reset();
+                notifications = new();
                 state = new();
                 state.Save();
                 Go(0);
@@ -220,6 +221,25 @@ partial class Shell
         }
         if(!Network.Installed)Add(Driver());
         Add(Card(Text(L("Preferences157"), 18), Live(() => L("Preferences158", engine.Net.Queue.Reader.Count, engine.Net.Lost, engine.Net.Dropped)), Live(() => L("Preferences159", vm.Size(engine.Net.Seen), vm.Size(engine.Net.WindowsBytes), vm.Size(Environment.WorkingSet))), Text(L("Preferences160"), 13, Muted), Btn(L("Preferences161"), () => OpenUrl(Home)), Btn(L("Preferences162"), Quit)));
+        var resources = Text("—");
+        var allocations = Text("—");
+        Add(Card(Text(L("ProcessMetrics"),18,Ink,true),resources,allocations,Text(L("SamplingNote"),13,Muted)));
+        long start = Stopwatch.GetTimestamp(), previous = GC.GetTotalAllocatedBytes();
+        using var current = Process.GetCurrentProcess();
+        double cpu = current.TotalProcessorTime.TotalSeconds;
+        updates.Add(() =>
+        {
+            long now = Stopwatch.GetTimestamp();
+            double elapsed = Stopwatch.GetElapsedTime(start,now).TotalSeconds;
+            if (elapsed < .5) return;
+            using var process = Process.GetCurrentProcess();
+            double seconds = process.TotalProcessorTime.TotalSeconds;
+            long count = GC.GetTotalAllocatedBytes();
+            resources.Text=L("MemoryInfo",process.WorkingSet64/1048576d,GC.GetTotalMemory(false)/1048576d,
+                100*(seconds-cpu)/elapsed/Environment.ProcessorCount);
+            allocations.Text=L("GcInfo",(count-previous)/1048576d/elapsed,GC.CollectionCount(2));
+            (start,previous,cpu)=(now,count,seconds);
+        });
     }
 
     void Export(bool json)
@@ -231,9 +251,14 @@ partial class Shell
         };
         if (dlg.ShowDialog() != true)
             return;
-        var rows = vm.S.History.Select(r => new { Utc = DateTimeOffset.FromUnixTimeSeconds(r.K.T).UtcDateTime, Category = Neutral[r.Cat], r.K.Country, r.K.App, r.V.Down, r.V.Up });
+        var (cut,hot)=engine.Window();
+        using var archive=new Store(true);
+        var rows = archive.Read(until:cut).Concat(hot).Select(r => new { Utc = DateTimeOffset.FromUnixTimeSeconds(r.K.T).UtcDateTime, Category = Neutral[r.Cat], r.K.Country, r.K.App, r.V.Down, r.V.Up });
         if (json)
-            File.WriteAllText(dlg.FileName, JsonSerializer.Serialize(rows));
+        {
+            using var output=File.Create(dlg.FileName);
+            JsonSerializer.Serialize(output,rows);
+        }
         else
             File.WriteAllLines(dlg.FileName, rows.Select(r => $"{r.Utc:O};{r.Category};{r.Country};\"{("=+-@".Contains(r.App.FirstOrDefault()) ? "'" : "") + r.App.Replace("\"", "\"\"")}\";{r.Down};{r.Up}").Prepend("UTC;Category;Country;App;Down;Up"), new System.Text.UTF8Encoding(true));
     }

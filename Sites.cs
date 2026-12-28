@@ -210,13 +210,26 @@ sealed class SiteMeter
         row.providers??=new();
         if(name!=""&&!string.IsNullOrEmpty(site.Cdn))row.providers.Add(site.Cdn);
         counts[name]=(row.total+bytes,row.live+bytes,row.providers);
+        changed.Add(name);
     }
-    public void Publish(long now)
+    readonly HashSet<string> changed = new();
+    long sweep;
+    public volatile bool Visible = true;
+    public void Publish(long now,double elapsed = 1)
     {
-        foreach(var k in flows.Where(x=>x.Value.until<now).Select(x=>x.Key).ToArray())flows.Remove(k);
-        foreach(var k in dns.Where(x=>x.Value.Expiry<=now).Select(x=>x.Key).ToArray())dns.Remove(k);
-        Items=counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live)).ToArray();
-        foreach(var (key,row) in counts)counts[key]=(row.total,default,row.providers);
+        if (now >= sweep)
+        {
+            sweep = now + 15;
+            foreach(var k in flows.Where(x=>x.Value.until<now).Select(x=>x.Key).ToArray())flows.Remove(k);
+            foreach(var k in dns.Where(x=>x.Value.Expiry<=now).Select(x=>x.Key).ToArray())dns.Remove(k);
+        }
+        Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed))).ToArray() : [];
+        foreach(var key in changed)
+        {
+            var row=counts[key];
+            counts[key]=(row.total,default,row.providers);
+        }
+        changed.Clear();
     }
-    public void Clear(){flows.Clear();dns.Clear();counts.Clear();Items=[];}
+    public void Clear(){flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
 }

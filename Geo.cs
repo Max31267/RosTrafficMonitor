@@ -14,6 +14,7 @@ sealed class Geo : IDisposable
     readonly Lock gate = new();
     readonly Dictionary<IPAddress, LinkedListNode<(IPAddress ip, string code)>> cache = new();
     readonly LinkedList<(IPAddress ip, string code)> order = new();
+    readonly CancellationTokenSource lifetime = new();
     readonly SemaphoreSlim write = new(1);
     readonly string path = FileAt("country.mmdb");
     public volatile string Error = "";
@@ -85,7 +86,10 @@ sealed class Geo : IDisposable
             string code = "??";
             try
             {
-                code = special.Any(s => s.Contains(ip)) ? "LAN" : Lookup(db, ip);
+                bool local=false;
+                foreach(var range in special)
+                    if(range.Contains(ip)){local=true;break;}
+                code=local ? "LAN" : Lookup(db,ip);
             }
             catch (Exception e)
             {
@@ -105,7 +109,8 @@ sealed class Geo : IDisposable
 
     public async Task Install(string? source = null)
     {
-        await write.WaitAsync();
+        var cancel = lifetime.Token;
+        await write.WaitAsync(cancel).ConfigureAwait(false);
         var tmp = path + ".next";
         try
         {
@@ -113,16 +118,17 @@ sealed class Geo : IDisposable
                 File.Copy(source, tmp, true);
             else
             {
-                var page = await http.GetStringAsync("https://db-ip.com/db/download/ip-to-country-lite");
+                var page = await http.GetStringAsync("https://db-ip.com/db/download/ip-to-country-lite",cancel).ConfigureAwait(false);
                 var url = System.Text.RegularExpressions.Regex.Match(page, @"https://download\.db-ip\.com/free/dbip-country-lite-\d{4}-\d{2}\.mmdb\.gz").Value;
                 if (url == "")
                     throw new InvalidDataException("DB-IP Lite MMDB");
-                using var network = await http.GetStreamAsync(url);
+                using var network = await http.GetStreamAsync(url,cancel).ConfigureAwait(false);
                 using var gz = new GZipStream(network, CompressionMode.Decompress);
                 using var output = File.Create(tmp);
-                await gz.CopyToAsync(output);
+                await gz.CopyToAsync(output,cancel).ConfigureAwait(false);
             }
 
+            cancel.ThrowIfCancellationRequested();
             var next = Check(tmp);
             lock (gate)
             {
@@ -154,9 +160,13 @@ sealed class Geo : IDisposable
         }
     }
 
+    public void Cancel() => lifetime.Cancel();
+
     public void Dispose()
     {
-        lock (gate)
-            db?.Dispose();
+        Cancel();
+        write.Wait();
+        try { lock (gate) db?.Dispose(); }
+        finally { write.Release(); lifetime.Dispose(); }
     }
 }
