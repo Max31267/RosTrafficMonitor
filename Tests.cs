@@ -137,6 +137,7 @@ static class Tests
             Test(!restored.Tables["sites"].Match(1,0,0)&&restored.Tables["sites"].Match(1,0,0,cdn:true),"CDN setting restored");
             new Owners().Refresh();
             Test(true, "Windows IP Helper");
+            MaintenanceTests.Run(Test);
             File.WriteAllLines("tests.log", log);
             return 0;
         }

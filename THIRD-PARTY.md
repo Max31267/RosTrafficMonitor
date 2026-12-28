@@ -10,7 +10,7 @@
 
 - [SharpPcap](https://github.com/dotpcap/sharppcap), [PacketDotNet](https://github.com/dotpcap/packetnet), [MaxMind.Db](https://github.com/maxmind/MaxMind-DB-Reader-dotnet).
 - [Microsoft.Data.Sqlite](https://learn.microsoft.com/dotnet/standard/data/sqlite/transactions), [CommunityToolkit.Mvvm](https://learn.microsoft.com/dotnet/communitytoolkit/mvvm/observableobject).
-- [WPF UI](https://wpfui.lepo.co/documentation/getting-started.html), [LiveCharts2](https://livecharts.dev/docs/wpf/2.0.0/Overview.Installation), [SkiaSharp](https://github.com/mono/SkiaSharp).
+- [WPF UI](https://wpfui.lepo.co/documentation/getting-started.html). С 0.10.2 графики строятся средствами WPF.
 - Windows IP Helper — [таблица TCP](https://learn.microsoft.com/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedtcptable), [таблица UDP](https://learn.microsoft.com/windows/win32/api/iphlpapi/nf-iphlpapi-getextendedudptable), [интерфейсы](https://learn.microsoft.com/windows/win32/api/netioapi/ns-netioapi-mib_if_row2).
 
 Лицензии сторонних компонентов сохраняют силу. Тексты, поставляемые в пакетах NuGet, скопированы в каталог licenses сборки.

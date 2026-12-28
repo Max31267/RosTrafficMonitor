@@ -10,6 +10,7 @@ static class Check
             var log = new List<string>();
             var proc = Process.GetCurrentProcess();
             using var engine = new Engine(new Options { Configured = true });
+            engine.Sites.Visible = true;
             if (File.Exists("test.zip"))
             {
                 using (var z = new System.IO.Compression.GZipStream(File.OpenRead("test.zip"), System.IO.Compression.CompressionMode.Decompress))
@@ -44,7 +45,9 @@ static class Check
             for (int i = 0; i < 40 && engine.Net.Active; i++)
                 Thread.Sleep(100);
             Thread.Sleep(1500);
-            var h = engine.Current.History;
+            using var archive = new Store(true);
+            var (cut, hot) = engine.Window();
+            var h = archive.Read(until:cut).Concat(hot).ToArray();
             log.Add("DB-IP site bytes " + engine.Sites.Items.Where(x => x.Name=="db-ip.com").Sum(x=>x.Total.Total));
             log.Add($"OS {engine.Net.WindowsBytes} captured {engine.Net.Seen} ledger {h.SumV().Total} lost {engine.Net.Lost} dropped {engine.Net.Dropped} identified {h.Where(r => r.K.App != "").SumV().Total} countries {h.Select(r => r.K.Country).Distinct().Count()}");
             File.WriteAllLines("check.log", log);

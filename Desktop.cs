@@ -6,8 +6,6 @@ partial class Shell
     [DllImport("user32.dll")]
     static extern bool RegisterHotKey(IntPtr h, int id, uint modifiers, uint key);
     [DllImport("user32.dll")]
-    static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")]
     static extern bool GetWindowRect(IntPtr h, out System.Drawing.Rectangle rect);
     [DllImport("user32.dll")]
     static extern int GetWindowLongW(IntPtr h, int n);
@@ -15,12 +13,7 @@ partial class Shell
     static extern int SetWindowLongW(IntPtr h, int n, int value);
     [DllImport("user32.dll")]
     static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, int flags);
-    static bool Full()
-    {
-        var h = GetForegroundWindow();
-        var area = Forms.Screen.FromHandle(h).Bounds;
-        return GetWindowRect(h, out var r) && r.X <= area.Left && r.Y <= area.Top && r.Width >= area.Right && r.Height >= area.Bottom;
-    }
+    static bool Full() => DesktopStatus.Full();
 
     readonly Forms.NotifyIcon tray = new();
     bool quitting, hot;
@@ -88,6 +81,9 @@ partial class Shell
     {
         quitting = true;
         timer.Stop();
+        vm.Release();
+        tray.ContextMenuStrip?.Dispose();
+        tray.Icon?.Dispose();
         tray.Dispose();
         widget?.Close();
         o.Save();
@@ -96,7 +92,7 @@ partial class Shell
 
     void BackgroundTick()
     {
-        tray.Text = (L("Desktop96") + vm.Size(vm.Total.Total) + "\n" + vm.Both(vm.Rate) + "\n" + vm.Percent.ToString("N1") + " %");
+        tray.Text = DesktopStatus.Text(vm);
         if (widget != null)
         {
             if (o.HideGame && Full())
@@ -109,8 +105,12 @@ partial class Shell
             }
         }
 
-        if (o.Configured)
-            Evaluate();
+        if (o.Configured && engine.Net.Active && !engine.Net.Paused)
+        {
+            int before=state.Won.Count;
+            notifications.Evaluate(vm,o,state,Notice,o.Sounds && Full());
+            if (before!=state.Won.Count && page==7 && IsVisible) Go(7);
+        }
     }
 
     Border WidgetOptions() => Card(Text(L("Desktop97") + (hot ? Keys[o.Shortcut] : L("Desktop98")), 18), Text(L("Desktop99"), 12, Muted), Line(Pick(Keys,o.Shortcut,i=>{
@@ -128,7 +128,7 @@ partial class Shell
         B(s);
         o.Tint = s;
     })), Btn(L("Desktop110"), ToggleWidget));
-    void ToggleWidget()
+    internal void ToggleWidget()
     {
         if (widget != null)
         {
@@ -138,6 +138,7 @@ partial class Shell
             return;
         }
 
+        if (Application.Current.Resources.MergedDictionaries.Count==0) Theme();
         var screens = Forms.Screen.AllScreens;
         var screen = screens[Math.Min(o.Monitor, screens.Length - 1)];
         var area = screen.WorkingArea;
@@ -153,11 +154,12 @@ partial class Shell
         int before = updates.Count;
         if (o.Widget == 2)
         {
-            var ring = Ring(() => vm.Web, 108);
+            var ring = Ring(() => vm.S.Totals.Today.Rows(vm.S.Time)[..3], 108);
             ((TextBlock)ring.Children[1]).Foreground=Ink;
             var graph = Plot([L("Desktop111")], [[]], 95);
             panel.Children.Add(Split(ring, graph));
-            actions.Add(() => ((LiveChartsCore.SkiaSharpView.LineSeries<double>)graph.Series.First()).Values = vm.S.Seconds.TakeLast(60).Select(s => s.Values.Take(3).Sum(v => v.Total) / 125000d).ToArray());
+            actions.Add(() => graph.Set([vm.S.Line.Recent(vm.S.Time-59)
+                .Select(s => (s.Values[0].Total+s.Values[1].Total+s.Values[2].Total)/125000d).ToArray()]));
             actions.AddRange(updates.Skip(before));
             updates.RemoveRange(before, updates.Count - before);
         }
@@ -181,10 +183,14 @@ partial class Shell
         box.Width = o.Widget==0?272:336;
         renderWidget = () =>
         {
-            main.Text = L("Desktop112", Pct(Stats.Share(vm.Amount[1].Total, vm.Total.Total)), vm.Cost);
+            var day=vm.S.Totals.Today;
+            main.Text = L("Desktop112", Pct(Stats.Share(day.Abroad.Total, day.Web.Total)), vm.Cost);
             transfer.Text=o.Widget==0?vm.SpeedText(vm.Rate.Total):vm.Both(vm.Rate);
             transfer.FontSize=o.Widget==0?20:14;
-            detail.Text = "RU " + vm.Size(vm.Amount[0].Total) + "   /   " + vm.Size(vm.Amount[1].Total) + L("Desktop113", vm.Remaining) + (o.Widget == 2 ? L("Desktop114") + Pct(vm.Web.Index()) + "  ·  " + vm.Eta(vm.Remaining, vm.Average) : "");
+            detail.Text = "RU " + vm.Size(day.Ru.Total) + "   /   " + vm.Size(day.Abroad.Total)
+                + (o.AllPaid ? "\n"+L("FromFirstByte") : L("Desktop113", vm.Remaining))
+                + (o.Widget == 2 ? L("Desktop114") + Pct(day.Index)
+                    + (o.AllPaid ? "" : "  ·  " + vm.Eta(vm.Remaining, vm.Average)) : "");
             foreach (var a in actions)
                 a();
         };

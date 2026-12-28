@@ -14,7 +14,7 @@ partial class Shell
             return icon;
         try
         {
-            if (app)
+            if (app && key.Length>0)
             {
                 using var proc = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(key)).FirstOrDefault();
                 if (proc?.MainModule?.FileName is string path)
@@ -118,12 +118,22 @@ partial class Shell
         var info = Stack();
         bool changing = false;
         string KeyOf(Row r) => apps ? r.K.App : history ? r.At.ToString("yyyy-MM-dd HH:00") : r.K.Country;
-        void Refresh()
+        var source=new System.Collections.ObjectModel.ObservableCollection<Entry>();
+        grid.ItemsSource=source;
+        bool selectFirst=search.Text.Length>0;
+        long displayed=-1;
+        long lastVersion=-1;
+        string? lastSearch=null;
+        void Refresh(bool force=false)
         {
+            if (!force && lastVersion==vm.Version && lastSearch==search.Text && history) return;
+            if(vm.Loading)return;
+            lastSearch=search.Text;
+            lastVersion=vm.Version;
             var selected = (grid.SelectedItem as Entry)?.Key;
-            var sort = grid.Items.SortDescriptions.ToArray();
+
             var speeds = vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
-            var cost = o.Cost(vm.Foreign, vm.Begin, vm.Until);
+            var cost = apps ? vm.PeriodCost() : 0;
             decimal volume = o.Gb(vm.Amount[1]);
             var items = vm.Web.GroupBy(KeyOf).Select(g =>
             {
@@ -150,33 +160,43 @@ partial class Shell
             var scroll=FindScroll(grid);
             double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;
             changing = true;
-            grid.ItemsSource = ranked;
-            foreach (var s in sort)
-                grid.Items.SortDescriptions.Add(s);
-            grid.SelectedItem = ranked.FirstOrDefault(x => x.Key == selected);
+            {
+                for(int i=0;i<ranked.Length;i++)
+                {
+                    if(i==source.Count) source.Add(ranked[i]);
+                    else if(source[i]!=ranked[i]) source[i]=ranked[i];
+                }
+                while(source.Count>ranked.Length)source.RemoveAt(source.Count-1);
+            }
+            grid.SelectedItem = source.FirstOrDefault(x => x.Key == selected);
             if(grid.SelectedItem==null)info.Children.Clear();
+            else if(grid.SelectedItem is Entry refreshed && displayed!=refreshed.Total) Details(refreshed);
             scroll?.ScrollToVerticalOffset(offset);
             scroll?.ScrollToHorizontalOffset(horizontal);
             changing = false;
+            if (selectFirst && grid.Items.Count>0) { selectFirst=false; grid.SelectedIndex=0; }
         }
 
         grid.SelectionChanged += (_, _) =>
         {
             if (changing || grid.SelectedItem is not Entry entry)
                 return;
+            Details(entry);
+        };
+        void Details(Entry entry)
+        {
+            displayed=entry.Total;
             var rows = vm.Web.Where(r => KeyOf(r) == entry.Key).ToArray();
             info.Children.Clear();
             var groups = rows.GroupBy(r => r.At.Date).OrderBy(g => g.Key).ToArray();
             info.Children.Add(Card(Text(entry.Name + "   ·   " + vm.Size(entry.Total), 18, Ink, true), Split(Ring(() => rows, 165, false), Plot([L("Dashboard64")], [groups.Select(g => g.SumV().Total / 1e6).ToArray()], 170, groups.Select(g => g.Key.ToString("dd.MM")).ToArray())), Text(string.Join("\n", rows.GroupBy(r => apps ? Country(r.K.Country) : AppName(r.K.App)).OrderByDescending(g => g.SumV().Total).Select(g => g.Key + "   ·   " + vm.Size(g.SumV().Total))))));
-        };
+        }
         Refresh();
         search.TextChanged += (_, _) => Refresh();
-        updates.Add(Refresh);
+        updates.Add(()=>Refresh());
         Add(Ends(Line(Glyph(0xe721,Muted),Text(L("Tables317")), search),Line(Btn("CSV", () => Export(false)), Btn("JSON", () => Export(true)))), leaders);
         if (apps)
             Add(Text(L("Tables318") + (o.Humor ? L("Tables319") : ""), 13, Muted));
-        Add(GridFilters(grid,tableKey,Refresh,search),WithEmptyState(grid), Text(L("Tables320"), 12, Muted), info);
-        if (search.Text.Length > 0 && grid.Items.Count > 0)
-            grid.SelectedIndex = 0;
+        Add(GridFilters(grid,tableKey,()=>Refresh(true),search),WithEmptyState(grid), Text(L("Tables320"), 12, Muted), info);
     }
 }

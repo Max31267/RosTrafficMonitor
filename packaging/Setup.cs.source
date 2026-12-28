@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 class Installer : Form
 {
     const string Product = "РосТрафикНадзор";
-    static string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor","0.10.1");
+    static string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor","0.10.2");
     static string exe { get { return Path.Combine(folder,"RosTrafficMonitor.exe"); } }
 
     static void Extract()
@@ -33,7 +33,7 @@ class Installer : Form
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        var title = new Label { Text=Product+"   /   0.10.1", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
+        var title = new Label { Text=Product+"   /   0.10.2", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var note = new Label { Text="Установка для текущего пользователя. Для мониторинга нужен отдельный драйвер Npcap. Геолокация настраивается при первом запуске.", Left=24, Top=68, Width=536, Height=60 };
         var path = new TextBox { Text=folder, Left=24, Top=132, Width=460, ReadOnly=true };
         var browse = new Button { Text="Папка", Top=130, Left=492, Width=70, Height=32 };
@@ -42,7 +42,7 @@ class Installer : Form
         browse.Click += delegate {
             using(var dialog=new FolderBrowserDialog()){
                 if(dialog.ShowDialog()==DialogResult.OK)
-                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor-0.10.1");
+                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor-0.10.2");
             }
         };
         install.Click += async delegate {
