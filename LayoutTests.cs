@@ -32,7 +32,8 @@ partial class Shell
                 data[new(t,"??","")]=new(46000000,2200000);
                 data[new(t,"LAN","System.exe")]=new(1500000000,400000000);
                 using var db=new Store();
-                db.Write(data,new());
+                var coverage=Enumerable.Range(1,480).ToDictionary(i=>Now-Now%60-i*60,i=>60L);
+                db.Write(data,coverage,null,new(){[new(t,1,"Studio.exe")]=5300000,[new(t,2,"RU")]=7800000});
                 var journal=new Journal();
                 foreach(int i in new[]{0,1,6,25,26,28,31,32})journal.Won[i]=DateTime.Now.AddHours(-i);
                 string[] titles=["Rewards177","Rewards179","Rewards186","Rewards222","Rewards224","Rewards228","Rewards234","Rewards236"];
@@ -198,6 +199,26 @@ partial class Shell
             box.Text="Studio.exe";
             Check(VisibleRows(grid).data.Length==1,"view respects search");
             box.Text="";
+            async Task Inspect(string name)
+            {
+                await Ready();
+                var root=(FrameworkElement)Content;
+                root.Width=1400;root.Height=890;
+                UpdateLayout();
+                Capture(name);
+            }
+            OpenEntity(1,"Studio.exe");await Inspect("application");
+            Check(Descendants<TextBlock>(body).Any(x=>x.Text==vm.Size(vm.Web.Where(r=>r.K.App=="Studio.exe").SumV().Total)),"detail total on first refresh");
+            OpenEntity(2,"RU");await Inspect("country");
+            BackToList();await Ready();
+            Check(entity?.key=="Studio.exe","return to application");
+            BackToList();await Ready();
+            Go(11);await Ready();
+            OpenEntity(11,"YouTube");await Inspect("service");
+            BackToList();await Ready();
+            analytics=true;Go(4);await Ready();await Task.Delay(200);await Inspect("calendar");
+            Check(Descendants<DatePicker>(body).Count()>=2,"comparison dates");
+            analytics=false;
             Go(8);await Ready();
             File.WriteAllBytes("summary.png",Render(0,false,false));
             Pdf("summary.pdf");

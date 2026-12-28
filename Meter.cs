@@ -83,6 +83,9 @@ sealed class Options
     public int Monitor { get; set; }
     public Dictionary<string, double[]> Positions { get; set; } = new();
     public string Tint { get; set; } = "#52E3BD";
+    public double MapZoom {get;set;}=1;
+    public double MapX {get;set;}
+    public double MapY {get;set;}
     public bool Arcs { get; set; } = true;
     public double Lat { get; set; } = 56.01;
     public double Lon { get; set; } = 92.87;

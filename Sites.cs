@@ -168,7 +168,9 @@ sealed class SiteMeter
     readonly Dictionary<Flow,(Site site,long until)> flows=new();
     readonly Dictionary<IPAddress,Answer> dns=new();
     readonly Dictionary<string,(Volume total,Volume live,HashSet<string> providers)> counts=new();
-    public record Item(string Name,string Cdn,Volume Total,Volume Speed);
+    public record Item(string Name,string Cdn,Volume Total,Volume Speed,long Peak,long Average);
+    readonly Dictionary<string,long> maxima=new();
+    double observed;
     public volatile Item[] Items=[];
     public void Add(Frame f,Volume bytes,bool local)
     {
@@ -213,9 +215,18 @@ sealed class SiteMeter
         changed.Add(name);
     }
     readonly HashSet<string> changed = new();
+    readonly Dictionary<string,Queue<(long time,long speed)>> series=new();
+    public double[] Recent(string key,long now)
+    {
+        var values=new double[60];
+        if(series.TryGetValue(key,out var samples))
+            foreach(var (time,rate) in samples)
+                if(time>now-60 && time<=now)values[59-(int)(now-time)]=rate;
+        return values;
+    }
     long sweep;
     public volatile bool Visible = true;
-    public void Publish(long now,double elapsed = 1)
+    public void Publish(long now,double elapsed = 1,bool active=true)
     {
         if (now >= sweep)
         {
@@ -223,7 +234,16 @@ sealed class SiteMeter
             foreach(var k in flows.Where(x=>x.Value.until<now).Select(x=>x.Key).ToArray())flows.Remove(k);
             foreach(var k in dns.Where(x=>x.Value.Expiry<=now).Select(x=>x.Key).ToArray())dns.Remove(k);
         }
-        Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed))).ToArray() : [];
+        if(active || changed.Count>0)observed+=elapsed;
+        foreach(var key in changed)
+        {
+            long rate=counts[key].live.PerSecond(elapsed).Total;
+            maxima[key]=Math.Max(maxima.GetValueOrDefault(key),rate);
+            if(!series.TryGetValue(key,out var samples))series[key]=samples=new();
+            if(samples.Count>=60)samples.Dequeue();
+            samples.Enqueue((now,rate));
+        }
+        Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed),maxima.GetValueOrDefault(x.Key),x.Value.total.PerSecond(observed).Total)).ToArray() : [];
         foreach(var key in changed)
         {
             var row=counts[key];
@@ -231,5 +251,5 @@ sealed class SiteMeter
         }
         changed.Clear();
     }
-    public void Clear(){flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
+    public void Clear(){observed=0;series.Clear();maxima.Clear();flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
 }

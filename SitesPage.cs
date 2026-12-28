@@ -16,12 +16,14 @@ partial class Shell
         {
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header=title,ElementStyle=field is "Title" or "Provider"?Wrapped(field):NumberCell(field+"Sort",field!="Rate"),Binding=new System.Windows.Data.Binding(field),
+                Header=title,ElementStyle=field is "Title" or "Provider"?Wrapped(field):NumberCell(field+"Sort",field is "Down" or "Up" or "Total"),Binding=new System.Windows.Data.Binding(field),
                 SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=field=="Title"?172:108
             });
         }
         Column(L("SiteTitle"),"Title",22);
         Column("CDN","Provider",17);
+        Column("Пик","Peak",15);
+        Column("Средняя","Average",15);
         Column(L("SiteReceived"),"Down",14);
         Column(L("SiteSent"),"Up",14);
         Column(L("SiteTotal"),"Total",15);
@@ -43,17 +45,21 @@ partial class Shell
                     Down=vm.Size(x.Total.Down),DownSort=x.Total.Down,
                     Up=vm.Size(x.Total.Up),UpSort=x.Total.Up,
                     Total=vm.Size(x.Total.Total),TotalSort=x.Total.Total,
+                    Peak=vm.SpeedText(x.Peak),PeakSort=x.Peak,Average=vm.SpeedText(x.Average),AverageSort=x.Average,
                     Rate=vm.SpeedText(x.Speed.Total),RateSort=x.Speed.Total
                 }).Where(x=>(x.Title+" "+x.Provider).Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
             foreach(var order in sorting)grid.Items.SortDescriptions.Add(order);
             scroll?.ScrollToVerticalOffset(offset);
             scroll?.ScrollToHorizontalOffset(horizontal);
         }
+        grid.MouseDoubleClick+=(_,_)=>{
+            if(grid.SelectedItem is {} item && item.GetType().GetProperty("TitleSort")?.GetValue(item) is string name)OpenEntity(11,name);
+        };
         Refresh();updates.Add(Refresh);
         search.TextChanged+=(_,_)=>Refresh();
         var help=new Expander{Header=L("SiteFilter"),Content=Stack(Text(L("SiteExplanation"),13,Muted),Text(L("SitePrivacy"),13,Muted)),Margin=M(5)};
         Add(Ends(Line(Glyph(0xe721,Muted),search,summary),Btn(L("SiteClear"),()=>{engine.ClearSites();Refresh();})),
-            GridFilters(grid,"sites",Refresh,search));
+            Text("Двойной щелчок по строке открывает аналитику сервиса",13,Muted),GridFilters(grid,"sites",Refresh,search));
         Fill(WithEmptyState(grid),200);
         Add(help);
     }

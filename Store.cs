@@ -2,7 +2,7 @@ using Microsoft.Data.Sqlite;
 
 namespace RTN;
 
-sealed class Store : IDisposable
+sealed partial class Store : IDisposable
 {
     readonly SqliteConnection db = new(new SqliteConnectionStringBuilder { DataSource = FileAt("traffic.db"), Pooling = false }.ToString());
     SqliteCommand Cmd(string sql)
@@ -25,6 +25,7 @@ sealed class Store : IDisposable
  CREATE TABLE IF NOT EXISTS coverage(t INTEGER PRIMARY KEY,n INTEGER);
  """);
         c.ExecuteNonQuery();
+        Migrate();
     }
 
     public long FreshSession(long time)
@@ -95,7 +96,7 @@ sealed class Store : IDisposable
         return result;
     }
 
-    public void Write(Dictionary<Key, Volume> batch, Dictionary<long, long> times, Dictionary<long, long[]>? peaks = null)
+    public void Write(Dictionary<Key, Volume> batch, Dictionary<long, long> times, Dictionary<long, long[]>? peaks = null, Dictionary<PeakKey,long>? rates=null)
     {
         using var tx = db.BeginTransaction();
         using var c = Cmd("INSERT INTO traffic VALUES($t,$c,$a,$d,$u) ON CONFLICT DO UPDATE SET d=excluded.d,u=excluded.u");
@@ -132,6 +133,7 @@ sealed class Store : IDisposable
             h.Parameters[1].Value = seconds;
             h.ExecuteNonQuery();
         }
+        SaveRates(tx,rates);
         tx.Commit();
     }
 
@@ -145,6 +147,7 @@ sealed class Store : IDisposable
         using var c = Cmd("""
  DELETE FROM traffic WHERE t<$expire;
  DELETE FROM coverage WHERE t<$expire;
+ DELETE FROM entity_peaks WHERE t<$expire;
  DELETE FROM peaks WHERE t<$expire;
  CREATE TEMP TABLE hours AS SELECT t-t%3600 t,sum(n) n FROM coverage WHERE t>=$prev AND t<$cut GROUP BY 1;
  DELETE FROM coverage WHERE t>=$prev AND t<$cut;
@@ -168,7 +171,7 @@ sealed class Store : IDisposable
     public void Reset()
     {
         using var tx = db.BeginTransaction();
-        using var c = Cmd("DELETE FROM traffic;DELETE FROM coverage;DELETE FROM peaks;DELETE FROM maintenance;");
+        using var c = Cmd("DELETE FROM traffic;DELETE FROM coverage;DELETE FROM peaks;DELETE FROM maintenance;DELETE FROM entity_peaks;");
         c.Transaction = tx;
         c.ExecuteNonQuery();
         tx.Commit();

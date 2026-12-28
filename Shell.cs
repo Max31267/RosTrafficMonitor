@@ -163,6 +163,7 @@ partial class Shell : Window
         if(ready)CurrentPage.Release();
         else ReleasePage();
         page=index;
+        vm.Detail=entity!=null;
         engine.Sites.Visible=index is 0 or 11;
         vm.Update(index,index==0 && interval==4);
         waitingForReport=index==8 && vm.Loading;
@@ -170,7 +171,9 @@ partial class Shell : Window
         var left=Navigation(index,root);
         body=new();
         Add(PageHeader(index));
-        switch (page)
+        if(entity!=null && index==entity.Value.kind)EntityPage();
+        else if(analytics && index==4)HistoryPage();
+        else switch (page)
         {
             case 0:
                 Overview();

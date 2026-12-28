@@ -8,6 +8,7 @@ sealed class Engine : IDisposable
     public readonly Network Net = new();
     public readonly Geo Geo = new();
     public readonly SiteMeter Sites = new();
+    public double[] SiteSeries(string name){lock(gate)return Sites.Recent(name,Now);}
     public void ClearSites() { lock (gate) Sites.Clear(); }
     readonly Owners owners = new();
     readonly Options options;
@@ -15,6 +16,14 @@ sealed class Engine : IDisposable
     readonly Store store = new();
     CounterBook book;
     Timeline timeline;
+    readonly Dictionary<PeakKey,long> recentRates=new();
+    public void MergeRates(Dictionary<string,long> dest,int kind,long start,long end)
+    {
+        lock(accounting)
+            foreach(var (k,v) in recentRates)
+                if(k.Kind==kind && k.Time>=start && k.Time<end)
+                    dest[k.Name]=Math.Max(dest.GetValueOrDefault(k.Name),v);
+    }
     readonly Dictionary<long, long[]> peakChanges = new();
     readonly Dictionary<Key, Volume> changed = new();
     readonly Dictionary<Key, Volume> hot = new();
@@ -179,7 +188,7 @@ sealed class Engine : IDisposable
             lock (gate)
             {
                 (second, spare) = (spare, second);
-                Sites.Publish(now, elapsed);
+                Sites.Publish(now, elapsed,Net.Active && !Net.Paused);
             }
             var live = new Row[spare.Count];
             int pos = 0;
@@ -217,6 +226,7 @@ sealed class Engine : IDisposable
                 long rate = i < 4 ? bytes[i].Total : bytes[0].Total + bytes[1].Total + bytes[2].Total;
                 if (rate > max[i]) { max[i] = rate; updated = true; }
             }
+            EntityRates.Collect(live,Math.Max(session,now-now%60),recentRates);
             if (updated) peakChanges[bucket] = max;
             timeline.Record(new(now, bytes, foreign), bucket, max);
             var fast = timeline.LastMinute(now);
@@ -238,15 +248,17 @@ sealed class Engine : IDisposable
             Dictionary<long, long[]> p;
             Dictionary<Key, Volume> b;
             Dictionary<long, long> m;
+            Dictionary<PeakKey,long> rates;
             long cut;
             lock (accounting)
             {
+                rates=new(recentRates);
                 p = new(peakChanges);
                 b = new(changed);
                 m = new(minutes);
                 cut = Math.Max(boundary, last - last % 60 - 60);
             }
-            if (b.Count + m.Count + p.Count != 0) store.Write(b, m, p);
+            if (b.Count + m.Count + p.Count != 0) store.Write(b, m, p,rates);
             lock (accounting)
             {
                 foreach (var (t, arr) in p)
@@ -257,7 +269,10 @@ sealed class Engine : IDisposable
                     if (minutes[k] == n) minutes.Remove(k);
                 foreach (var k in changed.Keys) cut = Math.Min(cut, k.T);
                 if (cut <= boundary) return;
+                foreach(var (key,value) in recentRates)
+                    if(rates.GetValueOrDefault(key)!=value)cut=Math.Min(cut,key.Time);
                 boundary = cut;
+                foreach(var key in recentRates.Keys.Where(k=>k.Time<cut).ToArray())recentRates.Remove(key);
                 foreach (var k in hot.Keys.Where(k => k.T < cut).ToArray()) hot.Remove(k);
             }
         }
@@ -304,6 +319,7 @@ sealed class Engine : IDisposable
                 timeline = new(new(), new());
                 hot.Clear();
                 changed.Clear();
+                recentRates.Clear();
                 peakChanges.Clear();
                 minutes.Clear();
                 streak = 0;

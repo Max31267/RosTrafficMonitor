@@ -91,6 +91,7 @@ sealed class PageState
 {
     public string Search="";
     public double Scroll;
+    public string? Selection;
     public double ListScroll;
     public readonly List<Action> Updates=[];
     public readonly List<Action> Cleanup=[];

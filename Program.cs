@@ -12,6 +12,10 @@ static class Program
             return Tests.Run();
         if (args.Contains("--benchmark"))
             return MaintenanceBench.Run();
+        if(args.Length==3 && args[0]=="--restore-after" && int.TryParse(args[1],out var pid)){
+            try{using var prior=Process.GetProcessById(pid); if(!prior.WaitForExit(30000))return 1;}catch(ArgumentException){}
+            args=["--restore-backup",args[2]];
+        }
         using var mutex = new Mutex(true, args.Contains("--smoke") ? @"Local\RosTrafficMonitor.Smoke" : @"Local\RosTrafficMonitor.Main", out bool first);
         if (!first)
             return 0;
@@ -22,6 +26,14 @@ static class Program
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(File.Exists(Path.Combine(AppContext.BaseDirectory, "en.json")) && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en-US" : "ru-RU");
+            if(args.Length==2 && args[0]=="--restore-backup"){
+                if(MessageBox.Show("Восстановить статистику из выбранной копии? Текущая база будет сохранена отдельно.",L("Desktop95"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
+                {
+                    Store.Restore(args[1]);
+                    MessageBox.Show("Статистика восстановлена. Откройте РТН снова.",L("Desktop95"));
+                }
+                return 0;
+            }
             var o = Load<Options>("settings.json");
             using var engine = new Engine(o);
             var notifications = new NotificationService();

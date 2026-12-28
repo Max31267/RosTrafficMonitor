@@ -20,8 +20,9 @@ partial class Shell
     static int Priority(string id)=>id switch
     {
         "Name" or "TitleSort" or "Total" or "TotalSort"=>0,
+        "Peak" or "PeakSort"=>1,
         "Icon" or "Down" or "DownSort" or "Up" or "UpSort"=>1,
-        "Foreign" or "ProviderSort" or "Share"=>2,
+        "Average" or "AverageSort" or "Foreign" or "ProviderSort" or "Share"=>2,
         "Partners" or "Ru" or "Rank"=>3,
         "Cost" or "Status" or "Key"=>4,
         _=>5
@@ -75,7 +76,7 @@ partial class Shell
             applying=false;
         }
 
-        var numeric=new HashSet<string>{"Total","Down","Up","TotalSort","DownSort","UpSort","RateSort","Cost","Share","Ru","Unknown","Foreign","Speed"};
+        var numeric=new HashSet<string>{"Peak","Average","PeakSort","AverageSort","Total","Down","Up","TotalSort","DownSort","UpSort","RateSort","Cost","Share","Ru","Unknown","Foreign","Speed"};
         foreach(var c in cols.Where(c=>numeric.Contains(ColumnId(c))))
         {
             var style=new Style(typeof(DataGridColumnHeader),grid.ColumnHeaderStyle??TryFindResource(typeof(DataGridColumnHeader)) as Style);

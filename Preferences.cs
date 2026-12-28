@@ -219,6 +219,18 @@ partial class Shell
         var table=Card(Text(L("TableOptions"),18,Ink,true),Divider(),
             Flag(L("Compact"),o.Compact,v=>o.Compact=v),Flag(L("Flags"),o.Flags,v=>o.Flags=v),
             Text(L("ColumnTip"),13,Muted));
+        var backup=Btn("Создать копию базы",()=>{engine.Flush();MessageBox.Show(this,Store.Backup(),Title);});
+        var recovery=Btn("Восстановить…",()=>{
+            var pick=new OpenFileDialog{Filter="SQLite|*.db",InitialDirectory=FileAt("backups")};
+            if(pick.ShowDialog(this)!=true)return;
+            if(MessageBox.Show(this,"РТН закроется. Подтвердите восстановление в следующем окне, затем запустите РТН снова. Продолжить?",Title,MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
+            var psi=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
+            psi.ArgumentList.Add("--restore-after");
+            psi.ArgumentList.Add(Environment.ProcessId.ToString());
+            psi.ArgumentList.Add(pick.FileName);
+            Process.Start(psi)?.Dispose();
+            Quit();
+        });
         var system=Card(Text(L("Data"),18,Ink,true),Divider(),
             Flag(L("Preferences150"),key?.GetValue("RosTrafficMonitor")!=null,on=>{
                 using var k=Registry.CurrentUser.CreateSubKey(path);
@@ -226,7 +238,7 @@ partial class Shell
                 else k.DeleteValue("RosTrafficMonitor",false);
             }),
             Field(L("Preferences151"),o.Keep,s=>o.Keep=(int)Number(s,0,36500)),
-            Line(Btn(L("Preferences152"),()=>Export(false)),Btn(L("Preferences153"),()=>Export(true))));
+            Line(backup,recovery),Line(Btn(L("Preferences152"),()=>Export(false)),Btn(L("Preferences153"),()=>Export(true))));
         var clear=Btn(L("Preferences154"),()=>{
             if(MessageBox.Show(L("Preferences155"),L("Preferences156"),MessageBoxButton.YesNo)==MessageBoxResult.Yes)
             {
