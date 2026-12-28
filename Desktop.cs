@@ -16,11 +16,12 @@ partial class Shell
     static bool Full() => DesktopStatus.Full();
 
     readonly Forms.NotifyIcon tray = new();
-    bool quitting, hot;
+    bool quitting, hot, smokeMode;
     Window? widget;
     Action? renderWidget;
     void SetupTray(bool smoke)
     {
+        smokeMode = smoke;
         var menu = new Forms.ContextMenuStrip();
         void Item(string s, Action act) => menu.Items.Add(s, null, (_, _) => Dispatcher.Invoke(() => Safe(act)));
         Item(L("Desktop91"), Restore);
@@ -92,6 +93,7 @@ partial class Shell
 
     void BackgroundTick()
     {
+        if (o.Configured && !smokeMode) _ = ReleaseUpdates.Check(o, Quit, tray: !IsVisible);
         tray.Text = DesktopStatus.Text(vm);
         if (widget != null)
         {

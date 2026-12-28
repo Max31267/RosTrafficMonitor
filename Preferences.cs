@@ -199,6 +199,8 @@ partial class Shell
         if(settingsTab==2){Add(Database());return;}
         if(settingsTab==3){Add(WidgetOptions());return;}
         if(settingsTab==0){
+        Add(Card(Text(L("Updates"),18,Ink,true), Flag(L("AutoUpdate"),o.AutoUpdate,v=>o.AutoUpdate=v),
+            Live(()=>ReleaseUpdates.Status), Btn(L("UpdateCheck"),()=>_ = ReleaseUpdates.Check(o,Quit,true))));
         Add(Split(Appearance(false), Card(Text(L("Data"),18,Ink,true),Divider(),Flag(L("Preferences150"), key?.GetValue("RosTrafficMonitor") != null, on =>
         {
             using var k = Registry.CurrentUser.CreateSubKey(path);

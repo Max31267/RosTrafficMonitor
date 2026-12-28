@@ -42,6 +42,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice);
         void Tick()
         {
+            _ = ReleaseUpdates.Check(o, () => Finish(TrayAction.Exit), tray: true);
             vm.RefreshLive();
             icon.Text = DesktopStatus.Text(vm);
             if (engine.Net.Active && !engine.Net.Paused)

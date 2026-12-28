@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 class Installer : Form
 {
     const string Product = "РосТрафикНадзор";
-    static string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor","0.10.2");
+    static string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RosTrafficMonitor","0.10.3");
     static string exe { get { return Path.Combine(folder,"RosTrafficMonitor.exe"); } }
 
     static void Extract()
@@ -33,7 +33,7 @@ class Installer : Form
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        var title = new Label { Text=Product+"   /   0.10.2", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
+        var title = new Label { Text=Product+"   /   0.10.3", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var note = new Label { Text="Установка для текущего пользователя. Для мониторинга нужен отдельный драйвер Npcap. Геолокация настраивается при первом запуске.", Left=24, Top=68, Width=536, Height=60 };
         var path = new TextBox { Text=folder, Left=24, Top=132, Width=460, ReadOnly=true };
         var browse = new Button { Text="Папка", Top=130, Left=492, Width=70, Height=32 };
@@ -42,7 +42,7 @@ class Installer : Form
         browse.Click += delegate {
             using(var dialog=new FolderBrowserDialog()){
                 if(dialog.ShowDialog()==DialogResult.OK)
-                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor-0.10.2");
+                    path.Text=folder=Path.Combine(dialog.SelectedPath,"RosTrafficMonitor-0.10.3");
             }
         };
         install.Click += async delegate {
@@ -68,8 +68,46 @@ class Installer : Form
         Controls.AddRange(new Control[]{title,note,path,browse,install,shortcut});
     }
 
+    static int Upgrade(string[] args)
+    {
+        try {
+            string previous = Path.GetFullPath(args[2]);
+            try {
+                using (var running = Process.GetProcessById(int.Parse(args[1]))) {
+                    if (string.Equals(running.MainModule.FileName,previous,StringComparison.OrdinalIgnoreCase)
+                        && !running.WaitForExit(60000)) throw new IOException("Монитор ещё работает.");
+                }
+            } catch (ArgumentException) { }
+            string destination = folder;
+            folder = destination + ".stage-" + Guid.NewGuid().ToString("N");
+            Extract();
+            if (Directory.Exists(destination)) destination += "-" + Guid.NewGuid().ToString("N");
+            Directory.Move(folder,destination);
+            folder = destination;
+            const string runPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(runPath,true)) {
+                if (key != null && key.GetValue("RosTrafficMonitor") is string)
+                    key.SetValue("RosTrafficMonitor","\""+exe+"\" --tray");
+            }
+            string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),Product+".lnk");
+            if (File.Exists(shortcut)) {
+                dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+                dynamic link = shell.CreateShortcut(shortcut);
+                link.TargetPath = exe;
+                link.WorkingDirectory = folder;
+                link.Save();
+            }
+            Process.Start(exe,args[3]=="--tray" ? "--tray" : "");
+            return 0;
+        } catch (Exception e) {
+            MessageBox.Show(e.Message,Product);
+            return 1;
+        }
+    }
+
     [STAThread] static int Main(string[] args)
     {
+        if(args.Length==4 && args[0]=="--update") return Upgrade(args);
         if(args.Length==1 && args[0]=="--verify"){
             folder=Path.Combine(Environment.CurrentDirectory,"work","verify-"+Guid.NewGuid());
             Extract();
