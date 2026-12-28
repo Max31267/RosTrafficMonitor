@@ -23,12 +23,15 @@ sealed record Totals(DayTotals Today, DayTotals All, Volume Week, long Covered, 
     double BestIndex, bool LowIndex, bool Perfect, int Run,
     KeyValuePair<DateTime, DayTotals>[] Past, Volume BeforeSession)
 {
+    public Milestones Milestones {get;init;}=Milestones.Empty;
     public static readonly Totals Empty = new(default, default, default, 0, 0, 0, 0, 0, new(), 0, false, false, 0, [], default);
 }
 
 // Historical daily totals change on rollover, not on every UI tick.
 sealed class CounterBook
 {
+    public readonly RewardTracker Rewards=new();
+    public DayTotals Today(long t)=>days.GetValueOrDefault(Local(t).Date);
     readonly Dictionary<DateTime, DayTotals> days = new();
     readonly Dictionary<string, long> countries = new();
     readonly HashSet<string> apps = new();
@@ -76,6 +79,7 @@ sealed class CounterBook
 
     public void Add(Row row, bool live = true)
     {
+        Rewards.Add(row);
         var at = row.At;
         int cat = row.Cat;
         DayTotals previous = days.GetValueOrDefault(at.Date);
@@ -128,6 +132,7 @@ sealed class CounterBook
             bestRun = Math.Max(bestRun, run);
             prev = day;
         }
+        Rewards.CloseDays(date,days,observedDays);
         calendarDirty = false;
     }
 
@@ -155,7 +160,7 @@ sealed class CounterBook
             countriesDirty = false;
         }
         return new(days.GetValueOrDefault(date), all, rolling, covered, active, night, apps.Count, onlineDays,
-            publishedCountries, bestIndex, low, perfect, bestRun, past, beforeSession);
+            publishedCountries, bestIndex, low, perfect, bestRun, past, beforeSession){Milestones=Rewards.Get(date)};
     }
 
     public Dictionary<long, long> Coverage => coverage;
@@ -168,6 +173,8 @@ sealed class TariffService
     (decimal, decimal, bool, bool, bool, int) tariff;
     readonly List<(DateTime day, decimal charge)> charges = new();
     decimal previous, cycleBefore, previousBest;
+    public decimal MaxCycle {get;private set;}
+    public bool Hit1998 {get;private set;}
     public decimal Paid { get; private set; }
     public decimal Biggest { get; private set; }
     public decimal FirstDay { get; private set; }
@@ -187,6 +194,7 @@ sealed class TariffService
             saved = totals.Past;
             tariff = key;
             charges.Clear();
+            MaxCycle=0;Hit1998=false;
             previous = previousBest = cycleBefore = FirstDay = 0;
             Exact = false;
             DateTime period = default;
@@ -204,6 +212,8 @@ sealed class TariffService
                 decimal cost = o.Charge(cycleBefore + amount) - o.Charge(cycleBefore);
                 previousBest = Math.Max(previousBest, cost);
                 previous += cost;
+                Hit1998|=decimal.Round(previous,2)==1998;
+                MaxCycle=Math.Max(MaxCycle,cycleBefore+amount);
                 charges.Add((day, cost));
                 cycleBefore += amount;
             }
@@ -218,6 +228,8 @@ sealed class TariffService
         if (now.Date == Start) FirstDay = today;
         var delta = o.Charge(Used) - o.Charge(cycleBefore);
         Paid = previous + delta;
+        MaxCycle=Math.Max(MaxCycle,Used);
+        Hit1998|=decimal.Round(Paid,2)==1998;
         Biggest = Math.Max(previousBest, delta);
     }
 

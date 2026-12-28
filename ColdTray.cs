@@ -40,7 +40,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         var vm = new Dashboard(engine, o);
         var journal = Load<Journal>("journal.json");
         long lastNotice = 0;
-        void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice);
+        void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice,notifications.AwardLevel);
         void Tick()
         {
             vm.RefreshLive();
@@ -99,6 +99,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
 
     public void Dispose()
     {
+        RewardBanner.Clear();
         timer.Dispose();
         if (registered) UnregisterHotKey(Handle, 42);
         DestroyHandle();

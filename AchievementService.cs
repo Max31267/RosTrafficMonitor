@@ -1,6 +1,6 @@
 namespace RTN;
 
-record Goal(int Id, string Name, string Detail, double Value, double Target, int Rarity);
+record Goal(int Id, string Name, string Detail, double Value, double Target, int Rarity) { public string[]? Missing { get; init; } }
 
 static class AchievementService
 {
@@ -62,6 +62,7 @@ static class AchievementService
         G(L("Rewards236"), L("Rewards237"), facts.Days, 30, 3);
         G(L("Rewards238"), L("Rewards239"), countries.GetValueOrDefault("JP") / 1e9, 1, 2);
         G(L("Rewards240"), L("Rewards241"), countries.GetValueOrDefault("KZ") / 1e9, 1, 1);
+        NewAwards.Append(goals, vm, o);
         return goals;
     }
 
@@ -71,12 +72,23 @@ sealed class NotificationService
 {
     (long, long, long, DateTime, KeyValuePair<DateTime, DayTotals>[]?, decimal, decimal, decimal, decimal) lastEval;
     string currentCycle = "";
+    public int? AwardLevel { get; private set; }
+    public void RestoreHistory(Dashboard vm, Options o, Journal state)
+    {
+        int added = 0;
+        foreach (var goal in AchievementService.Goals(vm, o))
+            if (goal.Id >= 35 && goal.Value >= goal.Target && state.Won.TryAdd(goal.Id, DateTime.Now)) added++;
+        if (added == 0) return;
+        state.History.Insert(0, DateTime.Now.ToString("g") + "   ·   Начислено наград по истории: " + added);
+        state.History = state.History.Take(200).ToList();
+        state.Save();
+    }
     bool first = true;
     int activity;
     string partner = "";
     public void Evaluate(Dashboard vm, Options o, Journal state, Action<string> Notice, bool full)
     {
-        string Joke(string a, string b) => o.Humor ? a : b;
+        string Joke(string a, string b) => o.Level >= 2 ? a : b;
         if (first)
         {
             first = false;
@@ -103,7 +115,7 @@ sealed class NotificationService
                 decimal n = decimal.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
                 if (n is < 1 or > 10000) continue;
                 if (vm.Percent >= n)
-                    Once("p" + n, o.Humor ? n switch
+                    Once("p" + n, o.Level >= 2 ? n switch
                     {
                         50 => L("Rewards244"),
                         90 => L("Rewards245"),
@@ -123,6 +135,13 @@ sealed class NotificationService
             state.Save();
         }
 
+        if (o.Events && o.Level >= 2 && vm.S.Totals.Today.Web.Total >= 1000000000)
+        {
+            string key = "daily" + DateTime.Today.ToString("yyyyMMdd");
+            int countries = vm.S.Totals.Milestones.Today.Count;
+            Once(key, o.Level == 3 ? $"Получено донесение от {countries} зарубежных и отечественных узлов связи. Гигабайт приобщён к делу." : $"Цифровая дипломатия: за сегодня на связи {countries} стран.");
+            if (o.Level == 3 && countries >= 20) Once(key + "20", "Потребовалось расширить штат цифрового посольства.");
+        }
         if (o.Events)
         {
             if (vm.S.FastTotal >= 500e6)
@@ -140,11 +159,11 @@ sealed class NotificationService
         {
             state.Save();
             if (o.Medals)
-                Notice(L("Rewards190"));
+            { AwardLevel = 3; try { Notice(L("Rewards190")); } finally { AwardLevel = null; } }
         }
 
         // Traffic, time milestones and tariff changes are the only inputs.
-        var stamp = (vm.S.Revision, vm.S.Streak / 86400, vm.S.Totals.Active / 3600, vm.Start,
+        var stamp = (vm.S.Revision, vm.S.Totals.Milestones.Silent / 86400 + vm.S.Streak / 86400, vm.S.Totals.Active / 3600, vm.Start,
             vm.S.Totals.Past, o.Limit, o.Budget, vm.Billing.Paid, vm.Used);
         if (stamp == lastEval) return;
         lastEval = stamp;
@@ -153,7 +172,11 @@ sealed class NotificationService
             {
                 state.Save();
                 if (o.Medals)
-                    Notice(L("Rewards256") + g.Name + "»");
+                {
+                    AwardLevel = g.Rarity;
+                    try { Notice(L("Rewards256") + (o.Humor ? g.Name : "№ " + (g.Id + 1)) + "»"); }
+                    finally { AwardLevel = null; }
+                }
 
             }
     }

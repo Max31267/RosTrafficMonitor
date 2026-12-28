@@ -17,7 +17,9 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public string Status { get => status; private set => SetProperty(ref status, value); }
 
     public readonly TariffService Billing = new();
-    readonly HistoryReader history = new();
+    internal readonly HistoryReader history = new();
+    int cacheGeneration;
+    public void ClearCache(){history.Dispose();history.Cache.Clear();cached=null;}
     public long Previous, Version;
     public bool Loading,Detail;
     long revision = -1;
@@ -59,6 +61,8 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public void Update(int page = 0, bool dayGraph = false)
     {
         RefreshLive();
+        if(cacheGeneration!=engine.CacheGeneration){ClearCache();cacheGeneration=engine.CacheGeneration;}
+        history.Cache.Configure(o);
         var n = engine.Net;
         var now = Local(S.Time);
         var today = now.Date;
@@ -106,7 +110,16 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
         var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0,page);
         var data = history.Read(request);
         Loading = data == null;
-        if (data == null) return;
+        if(data==null)
+        {
+            if(page==6 && Period==2 && cached==null){
+                var value=S.Totals.Today;
+                Web=value.Rows(Begin)[..3];
+                for(int i=0;i<4;i++)Amount[i]=value[i];
+                Total=value.Web;
+            }
+            return;
+        }
         if (revision == S.Revision && cached == data && Period != 1) return;
         revision = S.Revision;
         cached = data;

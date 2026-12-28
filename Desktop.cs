@@ -80,6 +80,7 @@ partial class Shell
 
     internal void Quit()
     {
+        RewardBanner.Clear();
         quitting = true;
         timer.Stop();
         ReleasePage();

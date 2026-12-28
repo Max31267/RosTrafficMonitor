@@ -167,6 +167,7 @@ static class Tests
                 Test(TableExport.Range(db,20,hot,0,long.MaxValue).SumV().Total==270,"archive includes LAN exactly once");
             }
             AnalyticsTests.Run(Test);
+            RewardsTests.Run(Test);
             File.WriteAllLines("tests.log", log);
             File.WriteAllText("summary.txt",$"OK · {log.Count}/{log.Count}");
             return 0;

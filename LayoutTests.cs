@@ -45,6 +45,11 @@ partial class Shell
             var w=new Shell(opt,e,true){ShowInTaskbar=false,ShowActivated=false,
                 WindowStartupLocation=WindowStartupLocation.Manual,Left=-26000,Top=-22000};
             w.timer.Stop();
+            if(!empty){
+                w.notifications.RestoreHistory(w.vm,opt,w.state);
+                w.state.Won[27]=DateTime.Today;
+                opt.DataCache=true;
+            }
             if(!empty)
             {
                 for(int i=0;i<120;i++){
@@ -179,6 +184,17 @@ partial class Shell
         Width=1440;Height=940;
         if(!args.Contains("--empty"))
         {
+            o.DataCache=true;
+            vm.ClearCache();
+            Go(6);
+            Check(vm.Total.Total>0 || !vm.Loading,"index initial summary");
+            await Ready();
+            var before=vm.Total;
+            Go(7);await Ready();
+            Go(6);
+            Check(!vm.Loading && vm.history.Cache.Hits>0 && vm.Total==before,"cached index without waiting");
+            log.WriteLine($"Index cache OK · {vm.history.Cache.Bytes} bytes");
+            vm.ClearCache();
             o.Compact=true;
             var filter=PreferencesFor("apps");
             filter.Sort="Total";

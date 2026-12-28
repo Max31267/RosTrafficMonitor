@@ -136,7 +136,7 @@ partial class Shell
         var look=Line(Btn(L("DarkMode"),()=>{o.Light=false;o.Save();Redraw();},!o.Light),
             Btn(L("LightMode"),()=>{o.Light=true;o.Save();Redraw();},o.Light));
         return Card(Text(L("Preferences141"),18,Ink,true),Divider(),Caption(L("LookMode")),look,
-            Flag(L("Preferences143"),o.Humor,v=>{o.Humor=v;if(!wizard)Go(page);}),Divider(),
+            Stack(Text("Уровень сатиры",13,Muted),Pick(["Выключена","Умеренная","Полная","Цифровая диктатура"],o.Level,i=>{o.Humor=i!=0;o.Satire=i;o.Save();if(!wizard)Go(page);})),Divider(),
             Tiles(200,2,Stack(Text(L("UnitsVolume"),13,Muted),
                 Pick(["МБ / ГБ","МиБ / ГиБ"],o.Binary?1:0,i=>{o.Binary=i==1;o.Save();})),
                 Stack(Text(L("UnitsSpeed"),13,Muted),
@@ -216,6 +216,12 @@ partial class Shell
         updates.Add(()=>startupCheck.IsChecked=o.AutoUpdate);
         var releases=Card(Text(L("Updates"),18,Ink,true),Divider(),startupCheck,
             Live(()=>ReleaseUpdates.Status,14,Muted),Btn(L("UpdateCheck"),()=>_ = ReleaseUpdates.Check(o,Quit,true)));
+        var cache=Card(Text("Кэш данных",18,Ink,true),Divider(),
+            Flag("Хранить результаты запросов в ОЗУ",o.DataCache,v=>{o.DataCache=v;vm.history.Cache.Configure(o);}),
+            Field("Лимит, МиБ (8–1024)",o.CacheMB,s=>{o.CacheMB=(int)Number(s,8,1024);vm.history.Cache.Configure(o);}),
+            Live(()=>o.DataCache?$"Занято ≈ {vm.history.Cache.Bytes/1048576d:N2} из {o.CacheMB} МиБ   ·   Запросов: {vm.history.Cache.Count}   ·   Попаданий: {vm.history.Cache.Hits}":"Кэш отключён"),
+            Text("Память расходуется по мере просмотра. Лимит относится только к сохранённым результатам. Сайты не кешируются.",13,Muted),
+            Btn("Очистить кэш",vm.ClearCache));
         var table=Card(Text(L("TableOptions"),18,Ink,true),Divider(),
             Flag(L("Compact"),o.Compact,v=>o.Compact=v),Flag(L("Flags"),o.Flags,v=>o.Flags=v),
             Text(L("ColumnTip"),13,Muted));
@@ -242,13 +248,14 @@ partial class Shell
         var clear=Btn(L("Preferences154"),()=>{
             if(MessageBox.Show(L("Preferences155"),L("Preferences156"),MessageBoxButton.YesNo)==MessageBoxResult.Yes)
             {
-                engine.Reset();
+                engine.Reset();vm.ClearCache();
+                RewardBanner.Clear();
                 notifications=new();
                 state=new();state.Save();Go(0);
             }
         });
         clear.Foreground=B(o.Light?"#A82840":"#FF9292");
-        Add(Pair(Stack(Appearance(false),table,releases),Stack(system,Card(Text(L("DangerZone"),17,Ink,true),
+        Add(Pair(Stack(Appearance(false),table,releases),Stack(system,cache,Card(Text(L("DangerZone"),17,Ink,true),
             Text(L("DangerDetails"),13,Muted),clear)),1,860));
         return;
         }

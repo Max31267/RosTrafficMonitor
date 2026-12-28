@@ -37,6 +37,11 @@ static class Program
             var o = Load<Options>("settings.json");
             using var engine = new Engine(o);
             var notifications = new NotificationService();
+            if(!smoke && o.Configured){
+                var initial=new Dashboard(engine,o);
+                initial.RefreshLive();
+                notifications.RestoreHistory(initial,o,Load<Journal>("journal.json"));
+            }
             bool tray = o.Configured && !smoke && args.Contains("--tray");
             var action = tray
                 ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;

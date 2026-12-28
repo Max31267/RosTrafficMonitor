@@ -48,6 +48,15 @@ sealed class Options
     public bool Compact { get; set; }
     public bool Flags { get; set; } = true;
     public bool RailIcons { get; set; }
+    public bool DataCache {get;set;}
+    public int CacheMB {get;set;}=128;
+    public int Satire {get;set;}=2;
+    public int Level=>Humor?Math.Clamp(Satire,1,3):0;
+    public bool AwardSound {get;set;}
+    public int VolumePercent {get;set;}=45;
+    public int Corner {get;set;}=3;
+    public int BannerMonitor {get;set;}
+    public HashSet<int> Tracking {get;set;}=[];
     public bool Humor { get; set; } = true;
     public bool Light { get; set; }
     public bool Binary { get; set; }

@@ -118,6 +118,7 @@ partial class Shell
             Col(L("Tables304"), "Unknown", "N0");
         }
 
+        if(page==2 && o.Humor)Col(L("Tables311"),"Status");
         if (!history)
             Col(o.Bits ? L("Desktop111") : L("Tables308"), "Speed", "N3");
         Col(apps ? L("Tables309") : L("Tables310"), "Share", "N2");
@@ -185,6 +186,21 @@ partial class Shell
                     L("Dashboard82"),
                     L("Tables316")
                 }[new[] { 10, 30, 50, 75, 95 }.Count(x => share >= x)];
+                if(apps && o.Level>=2){
+                    if(g.Key=="")status="Личность устанавливается";
+                    else if(v.Total-ru-foreign.Total>v.Total/2)status="Отказывается от показаний";
+                    else if(foreign.Up>foreign.Down && foreign.Up>=1e9)status="Вывоз капитала";
+                    else if(g.Select(x=>x.K.Country).Distinct().Count()>=50)status="Международный посредник";
+                    else if(v.Total>=1e9 && share is >=48 and <=52)status="Двойной агент";
+                    else if(ru>=1e9 && foreign.Total==0)status="Стратегическое предприятие";
+                    else if(share>=95 && foreign.Total<1e9)status="Внештатный корреспондент";
+                    else if(o.Level==3 && foreign.Total>=10e9)status="Осваивает весь бюджет ведомства";
+                }
+                if(page==2)status=g.Key switch{
+                    "RU"=>"Внутренний рынок","??"=>"Юрисдикция уточняется",
+                    _ when o.Level>=2 && v.Up>v.Down=>"Получатель экспорта",
+                    _ when o.Level>=2 && v.Total>=1e9=>"Ключевой партнёр",
+                    _ when o.Level==3=>"Дипломатическая почта",_=>"Внешние связи"};
                 return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
             });
             items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)

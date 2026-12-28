@@ -273,7 +273,7 @@ partial class Shell
             rotation.BeginAnimation(RotateTransform.AngleProperty,animation);
         }
         Update();updates.Add(Update);
-        var percent=Live(()=>Pct(vm.Web.Index()),36,Accent,true);
+        var percent=Live(()=>vm.Loading && vm.Total.Total==0?L("WaitingForData"):Pct(vm.Web.Index()),36,Accent,true);
         percent.TextAlignment=TextAlignment.Center;
         var rank=Live(()=>o.Humor && vm.Web.Index() is double x ? Rank(x) : L("Charts54"),18,Ink,true);
         rank.TextAlignment=TextAlignment.Center;
@@ -291,7 +291,7 @@ partial class Shell
         var summary=Stack(Text(L("Charts49"),17,Ink,true),Divider(),
             Split(Stack(Text(L("Charts19"),14,Muted),Live(()=>vm.Size(vm.Amount[0].Total),21,Tone(0),true)),
                 Stack(Text(L("Charts20"),14,Muted),Live(()=>vm.Size(vm.Amount[1].Total),21,Tone(1),true))),
-            Live(()=>L("Coverage",Pct(vm.Total.Total==0?null:Stats.Share(vm.Amount[0].Total+vm.Amount[1].Total,vm.Total.Total))),14,Muted),
+            Live(()=>vm.Total.Total==0?L(vm.Loading?"WaitingForData":"Charts45"):L("Coverage",Pct(Stats.Share(vm.Amount[0].Total+vm.Amount[1].Total,vm.Total.Total))),14,Muted),
             Divider(),Split(Metric(L("Charts50"),()=>vm.S.Totals.Past.LastOrDefault(x=>x.Key==DateTime.Today.AddDays(-1)).Value.Index),
                 Metric(L("Charts51"),()=>PriorMonth())),
             Split(Metric(L("Charts52"),()=>Daily().Min()),Metric(L("Charts53"),()=>Daily().Max())));

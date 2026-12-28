@@ -50,6 +50,15 @@ partial class Shell : Window
         o = options;
         engine = source;
         vm = new(engine, o);
+        vm.history.Ready=()=>Dispatcher.InvokeAsync(()=>{
+            if(!IsVisible || quitting || !vm.Loading || !o.Configured)return;
+            Safe(()=>{
+                vm.Update(page,page==0 && interval==4);
+                if(vm.Loading)return;
+                if(waitingForReport){Go(8);return;}
+                foreach(var refresh in updates.ToArray())refresh();
+            });
+        });
         vm.RefreshLive();
         Title = L("Desktop95");
         FontFamily = new("Segoe UI Variable Text, Segoe UI");

@@ -88,9 +88,26 @@ static class MaintenanceBench
             output.WriteLine($"Range {period} · {query.Elapsed.TotalMilliseconds:F1} ms first read incl. polling");
             Measure(period == 7 ? "All" : "Today", () => { engine.Publish(); vm.Update(); });
         }
+        vm.Release();
+        o.DataCache=true;
+        var indexRead=Stopwatch.StartNew();
+        do {
+            vm.Update(6);
+            if(vm.Loading)Thread.Sleep(1);
+        }while(vm.Loading && indexRead.Elapsed.TotalSeconds<90);
+        if(vm.Loading || vm.Total.Total!=expected)throw new InvalidDataException("Index cold");
+        var first=indexRead.Elapsed.TotalMilliseconds;
+        vm.Release();
+        indexRead.Restart();
+        vm.Update(6);
+        var warm=indexRead.Elapsed.TotalMilliseconds;
+        if(vm.Loading || vm.history.Cache.Hits==0 || vm.Total.Total!=expected)
+            throw new InvalidDataException("Index warm");
+        output.WriteLine($"Index (data only) cold {first:F2} ms, cached {warm:F3} ms, estimated cache {vm.history.Cache.Bytes} bytes");
+        vm.ClearCache();o.DataCache=false;
         Measure("Goals", () =>
         {
-            if (AchievementService.Goals(vm, o).Count != 35) throw new InvalidDataException("Goal count");
+            if (AchievementService.Goals(vm, o).Count != 66) throw new InvalidDataException("Goal count");
         });
         vm.Release();
         var service = new NotificationService();

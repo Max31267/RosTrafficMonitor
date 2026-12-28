@@ -14,6 +14,7 @@ sealed class Engine : IDisposable
     readonly Options options;
     readonly CancellationTokenSource stop = new();
     readonly Store store = new();
+    public volatile int CacheGeneration;
     CounterBook book;
     Timeline timeline;
     readonly Dictionary<PeakKey,long> recentRates=new();
@@ -215,6 +216,7 @@ sealed class Engine : IDisposable
                 }
             }
             else if (!Net.Active || Net.Paused || now - last > 2) streak = 0;
+            book.Rewards.Tick(live,book.Today(now),streak,bytes[0].Total+bytes[1].Total+bytes[2].Total>0,elapsed);
             last = now;
             var foreign = bytes[1];
             for (int i = 0; i < 4; i++) bytes[i] = bytes[i].PerSecond(elapsed);
@@ -294,7 +296,9 @@ sealed class Engine : IDisposable
                 Flush();
                 store.Compact(options.Keep);
                 var next = new CounterBook(store, Now, session, Current.Totals.BeforeSession);
+                next.Rewards.Carry(book.Rewards);
                 timeline.Refresh(store, next.Coverage);
+                CacheGeneration++;
                 book = next;
                 revision++;
             }
@@ -306,6 +310,7 @@ sealed class Engine : IDisposable
             lock (accounting)
             {
                 store.Reset();
+                CacheGeneration++;
                 var next = new CounterBook(store, Now, Now);
                 lock (gate)
                 {
