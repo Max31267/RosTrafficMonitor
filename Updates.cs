@@ -8,20 +8,60 @@ static class ReleaseUpdates
     const string Installer = "RosTrafficMonitor-Setup.exe";
     static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
     static ReleaseUpdates() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("RosTrafficMonitor");
-    static long next;
+    internal enum Choice { Install, Skip, Never }
+    internal static bool Confirm(Options options, Choice choice)
+    {
+        if (choice == Choice.Never)
+        {
+            options.AutoUpdate = false;
+            options.Save();
+        }
+        return choice == Choice.Install;
+    }
+
+    static bool Ask(Options options, string tag)
+    {
+        Forms.Application.EnableVisualStyles();
+        var install = new Forms.TaskDialogCommandLinkButton(L("UpdateInstall"), L("UpdateRestart"));
+        var skip = new Forms.TaskDialogCommandLinkButton(L("UpdateSkip"), L("UpdateLater"));
+        var never = new Forms.TaskDialogCommandLinkButton(L("UpdateNever"), L("UpdateRestore"));
+        var page = new Forms.TaskDialogPage
+        {
+            Caption = L("Desktop95"),
+            Heading = L("UpdateAvailable", tag),
+            Text = L("UpdateAsk"),
+            AllowCancel = true,
+            Buttons = { install, skip, never },
+            DefaultButton = skip
+        };
+        var answer = Forms.TaskDialog.ShowDialog(page);
+        return Confirm(options, answer == install ? Choice.Install : answer == never ? Choice.Never : Choice.Skip);
+    }
+
     static bool busy;
+    // Set to false for stable builds.
+    static readonly bool Preview = true;
+
+    internal static JsonElement Latest(JsonElement releases, bool preview)
+    {
+        return releases.EnumerateArray()
+            .Where(x => !x.GetProperty("draft").GetBoolean() && (preview || !x.GetProperty("prerelease").GetBoolean()))
+            .Select(x => (Release: x, Tag: x.GetProperty("tag_name").GetString() ?? ""))
+            .Where(x => Version.TryParse(x.Tag.TrimStart('v'), out var v) && x.Tag == "v" + v)
+            .OrderByDescending(x => Version.Parse(x.Tag[1..]))
+            .Select(x => x.Release).First();
+    }
     public static string Status = L("UpdateReady");
 
     public static async Task Check(Options options, Action quit, bool manual = false, bool tray = false)
     {
-        if (busy || (!manual && (!options.AutoUpdate || Now < next))) return;
+        if (busy || (!manual && !options.AutoUpdate)) return;
         busy = true;
-        next = Now + 21600;
         try
         {
             Status = L("UpdateChecking");
-            using var json = JsonDocument.Parse(await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases/latest"));
-            var release = json.RootElement;
+            using var json = JsonDocument.Parse(await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30"));
+            var release = Latest(json.RootElement, Preview);
             string tag = release.GetProperty("tag_name").GetString() ?? "";
             if (!Version.TryParse(tag.TrimStart('v'), out var version) || tag != "v" + version)
                 throw new IOException(L("UpdateInvalid"));
@@ -32,11 +72,7 @@ static class ReleaseUpdates
                 return;
             }
             Status = L("UpdateAvailable", tag);
-            if (!options.AutoUpdate)
-            {
-                if (!manual || MessageBox.Show(L("UpdateAsk", tag), L("Updates"), MessageBoxButton.YesNo) != MessageBoxResult.Yes)
-                    return;
-            }
+            if ((!manual && !options.AutoUpdate) || !Ask(options, tag)) return;
             var asset = release.GetProperty("assets").EnumerateArray().Single(x => x.GetProperty("name").GetString() == Installer);
             var digest = asset.GetProperty("digest").GetString() ?? "";
             if (!digest.StartsWith("sha256:") || digest.Length != 71)
@@ -60,7 +96,6 @@ static class ReleaseUpdates
             });
             if (!hash.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
                 throw new IOException(L("UpdateInvalid"));
-            if (!manual && !options.AutoUpdate) return;
             var start = new ProcessStartInfo(path) { UseShellExecute = false };
             start.ArgumentList.Add("--update");
             start.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));

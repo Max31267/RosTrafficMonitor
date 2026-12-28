@@ -78,7 +78,7 @@ partial class Shell
             Go(page);
     }
 
-    void Quit()
+    internal void Quit()
     {
         quitting = true;
         timer.Stop();
@@ -93,7 +93,6 @@ partial class Shell
 
     void BackgroundTick()
     {
-        if (o.Configured && !smokeMode) _ = ReleaseUpdates.Check(o, Quit, tray: !IsVisible);
         tray.Text = DesktopStatus.Text(vm);
         if (widget != null)
         {

@@ -35,7 +35,7 @@ class Installer : Form
         StartPosition = FormStartPosition.CenterScreen;
         MaximizeBox = false;
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        var title = new Label { Text=Product+"   /   0.10.4", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
+        var title = new Label { Text=Product+"   /   0.11.0", AutoSize=true, Left=20, Top=18, Font=new Font("Segoe UI",16,FontStyle.Bold) };
         var note = new Label { Text="Установка для текущего пользователя. Для мониторинга нужен отдельный драйвер Npcap. Геолокация настраивается при первом запуске.", Left=24, Top=68, Width=536, Height=60 };
         var path = new TextBox { Text=folder, Left=24, Top=132, Width=460, ReadOnly=true };
         var browse = new Button { Text="Папка", Top=130, Left=492, Width=70, Height=32 };

@@ -33,6 +33,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
     readonly Forms.Timer timer = new() { Interval = 1000 };
     readonly bool registered;
     TrayAction action;
+    public static bool CheckedAtStartup { get; private set; }
 
     ColdTray(Options o, Engine engine, NotificationService notifications)
     {
@@ -42,7 +43,6 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice);
         void Tick()
         {
-            _ = ReleaseUpdates.Check(o, () => Finish(TrayAction.Exit), tray: true);
             vm.RefreshLive();
             icon.Text = DesktopStatus.Text(vm);
             if (engine.Net.Active && !engine.Net.Paused)
@@ -64,6 +64,17 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
             try { Tick(); }
             catch (Exception ex) { engine.Error = "Трей · " + ex.GetType().Name; icon.Text = engine.Error; }
         };
+        void Startup(object? sender, EventArgs args)
+        {
+            timer.Tick -= Startup;
+            CheckedAtStartup = true;
+            _ = ReleaseUpdates.Check(o, () =>
+            {
+                if (Application.Current?.MainWindow is Shell window) window.Quit();
+                else Finish(TrayAction.Exit);
+            }, tray: true);
+        }
+        timer.Tick += Startup;
         timer.Start();
     }
 

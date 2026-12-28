@@ -1,0 +1,83 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Reflection;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+class Uninstall
+{
+    const string Title = "Удаление РосТрафикНадзора";
+    static bool Same(string a, string b) { return String.Equals(a,b,StringComparison.OrdinalIgnoreCase); }
+
+    static void RemoveLinks(string exe)
+    {
+        using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true)) {
+            if (key != null && Same(key.GetValue("RosTrafficMonitor") as string,"\""+exe+"\" --tray"))
+                key.DeleteValue("RosTrafficMonitor",false);
+        }
+        string shortcut = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"РосТрафикНадзор.lnk");
+        if (File.Exists(shortcut)) {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            if (Same(shell.CreateShortcut(shortcut).TargetPath,exe)) File.Delete(shortcut);
+        }
+    }
+
+    static void RemoveFiles(string root)
+    {
+        var dirs = new HashSet<string>();
+        var files = new List<string>();
+        using (var reader = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("Files"))) {
+            string entry;
+            while ((entry = reader.ReadLine()) != null) {
+                string path = Path.GetFullPath(Path.Combine(root,entry));
+                if (!path.StartsWith(root+"\\",StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException();
+                for (string dir = Path.GetDirectoryName(path); !Same(dir,root); dir = Path.GetDirectoryName(dir)) {
+                    if (!dirs.Add(dir)) break;
+                    if (Directory.Exists(dir) && (File.GetAttributes(dir) & FileAttributes.ReparsePoint)!=0)
+                        throw new IOException("Обнаружена ссылка на другую папку: "+dir);
+                }
+                files.Add(path);
+            }
+        }
+        foreach (string file in files) if (File.Exists(file)) File.Delete(file);
+        var ordered = new List<string>(dirs);
+        ordered.Sort((a,b) => b.Length.CompareTo(a.Length));
+        foreach (string dir in ordered)
+            if (Directory.Exists(dir) && Directory.GetFileSystemEntries(dir).Length==0) Directory.Delete(dir);
+    }
+
+    [STAThread] static int Main()
+    {
+        try {
+            string self = Application.ExecutablePath;
+            string root = Path.GetDirectoryName(self);
+            string exe = Path.Combine(root,"RosTrafficMonitor.exe");
+            if (!File.Exists(exe) || !File.Exists(Path.Combine(root,"RosTrafficMonitor.dll")) ||
+                (File.GetAttributes(root) & FileAttributes.ReparsePoint)!=0)
+                throw new IOException("Запустите Uninstall.exe из папки программы.");
+            if (MessageBox.Show("Удалить РосТрафикНадзор из папки\n"+root+
+                "?\n\nИстория, настройки и драйвер Npcap сохранятся.",Title,MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return 0;
+            bool first;
+            using (var guard = new System.Threading.Mutex(true,@"Local\RosTrafficMonitor.Main",out first)) {
+                if (!first) throw new IOException("Завершите монитор через меню в трее и повторите удаление.");
+                Environment.CurrentDirectory = Path.GetTempPath();
+                RemoveLinks(exe);
+                RemoveFiles(root);
+                // Windows locks this executable until exit. Pass the literal path as data.
+                var cleanup = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
+                    "-NoProfile -NonInteractive -Command \"Wait-Process -Id "+Process.GetCurrentProcess().Id+
+                    " -ErrorAction SilentlyContinue; $f=$env:RTN_SELF; [IO.File]::Delete($f); $d=[IO.Path]::GetDirectoryName($f); if (![IO.Directory]::GetFileSystemEntries($d).Length) { [IO.Directory]::Delete($d) }\"")
+                    { UseShellExecute=false, CreateNoWindow=true };
+                cleanup.EnvironmentVariables["RTN_SELF"] = self;
+                Process.Start(cleanup);
+            }
+            return 0;
+        } catch (Exception e) {
+            MessageBox.Show(e.Message,Title);
+            return 1;
+        }
+    }
+}

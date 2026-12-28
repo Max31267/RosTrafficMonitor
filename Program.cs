@@ -24,10 +24,11 @@ static class Program
             var o = Load<Options>("settings.json");
             using var engine = new Engine(o);
             var notifications = new NotificationService();
-            var action = o.Configured && !smoke && args.Contains("--tray")
+            bool tray = o.Configured && !smoke && args.Contains("--tray");
+            var action = tray
                 ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;
             if (action == TrayAction.Exit) return 0;
-            return RunWindow(o, engine, notifications, smoke, action == TrayAction.Widget);
+            return RunWindow(o, engine, notifications, smoke, action == TrayAction.Widget, !ColdTray.CheckedAtStartup);
         }
         catch (Exception e)
         {
@@ -40,7 +41,7 @@ static class Program
     }
 
     // Keep WPF off the startup path until the user actually requests a window.
-    static int RunWindow(Options o, Engine engine, NotificationService notifications, bool smoke, bool hidden)
+    static int RunWindow(Options o, Engine engine, NotificationService notifications, bool smoke, bool hidden, bool startup)
     {
         var app = new Application();
         var win = new Shell(o, engine, smoke, hidden, notifications);
@@ -58,6 +59,11 @@ static class Program
         {
             if (smoke)
                 await win.Smoke();
+            else if (startup)
+            {
+                startup = false;
+                await ReleaseUpdates.Check(o, win.Quit);
+            }
 
         };
         if (hidden)

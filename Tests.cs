@@ -15,6 +15,19 @@ static class Tests
 
         try
         {
+            using var releases = JsonDocument.Parse("""
+                [{"tag_name":"v0.9.9","draft":false,"prerelease":false},
+                 {"tag_name":"v0.12.0","draft":true,"prerelease":true},
+                 {"tag_name":"v0.11.0","draft":false,"prerelease":true},
+                 {"tag_name":"v0.10.4","draft":false,"prerelease":false}]
+                """);
+            Test(ReleaseUpdates.Latest(releases.RootElement,true).GetProperty("tag_name").GetString()=="v0.11.0", "preview channel");
+            Test(ReleaseUpdates.Latest(releases.RootElement,false).GetProperty("tag_name").GetString()=="v0.10.4", "stable channel");
+            var prefs = new Options();
+            Test(!ReleaseUpdates.Confirm(prefs, ReleaseUpdates.Choice.Skip) && prefs.AutoUpdate, "skip once");
+            Test(!ReleaseUpdates.Confirm(prefs, ReleaseUpdates.Choice.Never) && !Load<Options>("settings.json").AutoUpdate, "disable startup checks");
+            Test(ReleaseUpdates.Confirm(prefs, ReleaseUpdates.Choice.Install) && !prefs.AutoUpdate, "manual install");
+            File.Delete(FileAt("settings.json"));
             using var geo = new Geo();
             foreach (string s in "10.0.0.1 192.168.3.4 100.64.1.1 127.0.0.1 224.1.1.2 ::1 fe80::1 fc00::1 ff02::1 ::ffff:192.168.0.1 2001:db8::1".Split())
                 Test(geo.Find(IPAddress.Parse(s)) == "LAN", s);
