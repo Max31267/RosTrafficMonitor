@@ -24,7 +24,8 @@ partial class Shell
         "Icon" or "Down" or "DownSort" or "Up" or "UpSort"=>1,
         "Average" or "AverageSort" or "Foreign" or "ProviderSort" or "Share"=>2,
         "Partners" or "Ru" or "Rank"=>3,
-        "Cost" or "Status" or "Key"=>4,
+        "Status" or "SatireSort" or "Score"=>2,
+        "Cost" or "Key"=>4,
         _=>5
     };
 

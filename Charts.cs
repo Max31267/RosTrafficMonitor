@@ -86,6 +86,7 @@ partial class Shell
     void Overview()
     {
         if(!Network.Installed) Add(Driver());
+        if(o.Level==3) Add(BureauStrip());
         var tariff=Stack(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
             Live(()=>L("Charts23",vm.Used,o.Limit),26,Ink,true),
             Bar(()=>(double)vm.Percent,colors[1]),

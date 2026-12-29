@@ -8,7 +8,7 @@ sealed class Journal
 
     public void Save() => Atomic(FileAt("journal.json"), this);
 
-    public void Notice(string text, Options o, Forms.NotifyIcon tray, ref long lastNotice, int? rarity = null)
+    public void Notice(string text, Options o, Forms.NotifyIcon tray, ref long lastNotice, int? rarity = null, bool satireBanner=true)
     {
         History.Insert(0, DateTime.Now.ToString("g") + "   ·   " + text);
         if (History.Count > 200) History.RemoveRange(200, History.Count - 200);
@@ -18,6 +18,7 @@ sealed class Journal
             RewardBanner.Enqueue(text, level, o);
             return;
         }
+        if(text.StartsWith("Сатира · ",StringComparison.Ordinal) && !satireBanner)return;
         if (o.Quiet || DesktopStatus.Full() || Now - lastNotice < 60) return;
         lastNotice = Now;
         tray.ShowBalloonTip(4500, L("Desktop95"), text, Forms.ToolTipIcon.None);
@@ -31,7 +32,7 @@ partial class Shell
     long lastNotice;
     List<Goal> Goals() => AchievementService.Goals(vm, o);
 
-    void Notice(string text) => state.Notice(text, o, tray, ref lastNotice, notifications.AwardLevel);
+    void Notice(string text) => state.Notice(text, o, tray, ref lastNotice, notifications.AwardLevel,notifications.Office.DeliverBanner);
 
     int rewardFilter, journalFilter, previewLevel, rarityFilter;
     static readonly int[] awardIcons = [0xe701, 0xe774, 0xe80f, 0xe713, 0xe735, 0xe909, 0xe707, 0xe708, 0xe916, 0xe8c7, 0xe8c8, 0xe8c9, 0xe7bf, 0xe753, 0xe7c3, 0xe73e, 0xe8fb, 0xe72e, 0xe7ba, 0xe7c9, 0xe706, 0xe9d2, 0xe823, 0xe81c, 0xe825, 0xe768, 0xe839, 0xe917, 0xe709, 0xe898, 0xe896, 0xe71d, 0xe8b7, 0xe70b, 0xe716];
@@ -172,6 +173,7 @@ partial class Shell
 
     void Messages()
     {
+        if(o.Level==3)Add(Line(Btn("Секретные материалы",()=>{settingsTab=5;Go(10);}),Text("Находки и ежедневные сводки",13,Muted)));
         var controls = Stack(Text(L("Options"), 18, Ink, true), Divider(),
             Flag(L("Rewards263"), o.Quiet, v => o.Quiet = v),
             Flag(L("Rewards264"), o.Alerts, v => o.Alerts = v),

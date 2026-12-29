@@ -40,7 +40,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         var vm = new Dashboard(engine, o);
         var journal = Load<Journal>("journal.json");
         long lastNotice = 0;
-        void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice,notifications.AwardLevel);
+        void Notice(string text) => journal.Notice(text, o, icon, ref lastNotice,notifications.AwardLevel,notifications.Office.DeliverBanner);
         void Tick()
         {
             vm.RefreshLive();

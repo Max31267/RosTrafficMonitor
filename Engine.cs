@@ -192,6 +192,7 @@ sealed class Engine : IDisposable
                 Sites.Publish(now, elapsed,Net.Active && !Net.Paused);
             }
             var live = new Row[spare.Count];
+            Row[] raw=options.Level>=2 && options.Events && spare.Count>0?new Row[spare.Count]:[];
             int pos = 0;
             var bytes = new Volume[4];
             foreach (var (source, v) in spare)
@@ -201,6 +202,7 @@ sealed class Engine : IDisposable
                 var row = new Row(k, v);
                 book.Add(row);
                 bytes[row.Cat] += v;
+                if(raw.Length!=0)raw[pos]=row;
                 live[pos++] = new(k, v.PerSecond(elapsed));
             }
             if (pos != 0) revision++;
@@ -232,7 +234,7 @@ sealed class Engine : IDisposable
             if (updated) peakChanges[bucket] = max;
             timeline.Record(new(now, bytes, foreign), bucket, max);
             var fast = timeline.LastMinute(now);
-            Current = new(now, live, streak, session, book.Get(now), timeline, fast.down, fast.bytes, revision);
+            Current = new(now, live, streak, session, book.Get(now), timeline, fast.down, fast.bytes, revision){Intervals=raw};
         }
     }
 

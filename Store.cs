@@ -42,6 +42,7 @@ sealed partial class Store : IDisposable
         using var c = Cmd(slice switch
         {
             Slice.Pairs => "SELECT min(t),c,a,sum(d),sum(u) FROM traffic WHERE t>=$l AND t<$h GROUP BY c,a",
+            Slice.Shifts => "SELECT min(t),c,a,sum(d),sum(u) FROM traffic WHERE t>=$l AND t<$h GROUP BY date(t,'unixepoch','localtime'),cast(strftime('%H',t,'unixepoch','localtime') as integer)<6,c,a",
             Slice.Days => "SELECT min(t),c,a,sum(d),sum(u) FROM traffic WHERE t>=$l AND t<$h GROUP BY date(t,'unixepoch','localtime'),c,a",
             Slice.Hours => "SELECT min(t),c,a,sum(d),sum(u) FROM traffic WHERE t>=$l AND t<$h GROUP BY t/3600,c,a",
             Slice.FiveMinutes => "SELECT t-t%300,c,'',sum(d),sum(u) FROM traffic WHERE t>=$l AND t<$h GROUP BY 1,c",
@@ -180,4 +181,4 @@ sealed partial class Store : IDisposable
     public void Dispose() => db.Dispose();
 }
 
-enum Slice { Raw, Pairs, Days, Hours, FiveMinutes, Countries, Week }
+enum Slice { Raw, Pairs, Days, Shifts, Hours, FiveMinutes, Countries, Week }

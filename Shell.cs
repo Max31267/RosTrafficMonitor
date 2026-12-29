@@ -35,7 +35,7 @@ partial class Shell : Window
     int page;
     PageBody body = new();
     string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites")];
-    string[] Pages => o.Humor ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites")] : NeutralPages;
+    string[] Pages => o.Humor && o.Jokes.Titles ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites")] : NeutralPages;
 
     string Debt => o.Humor ? L("Shell285") : L("Shell286");
 
@@ -157,7 +157,7 @@ partial class Shell : Window
         else vm.RefreshLive();
         BackgroundTick();
         if (visible && vm.Loading && statusLine!=null)
-            statusLine.Text = vm.Status+"    /    "+L("WaitingForData");
+            statusLine.Text = vm.Status+"    /    "+(o.Level==3 ? Lexicon.Pick(Lexicon.Lines("loading"),page.ToString()):L("WaitingForData"));
         if (visible && !vm.Loading)
         {
             if (waitingForReport) { Go(8); return; }

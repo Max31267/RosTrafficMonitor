@@ -202,12 +202,13 @@ partial class Shell
         const string path = @"Software\Microsoft\Windows\CurrentVersion\Run";
         using var key = Registry.CurrentUser.OpenSubKey(path);
         var choices=Line();
-        string[] sections=[L("General"),L("Network"),L("Geo"),L("Desktop93"),L("Diagnostics")];
+        string[] sections=[L("General"),L("Network"),L("Geo"),L("Desktop93"),L("Diagnostics"),"Сатира"];
         for(int i=0;i<sections.Length;i++){
             int tab=i;
             choices.Children.Add(Btn(sections[i],()=>{settingsTab=tab;Go(10);},i==settingsTab));
         }
         Add(choices,Divider());
+        if(settingsTab==5){SatireSettings();return;}
         if(settingsTab==1){if(!Network.Installed)Add(Driver());Add(Adapters());return;}
         if(settingsTab==2){Add(Database());return;}
         if(settingsTab==3){Add(Pair(WidgetOptions(),WidgetPreview(),1.45,890));return;}
@@ -251,6 +252,7 @@ partial class Shell
                 engine.Reset();vm.ClearCache();
                 RewardBanner.Clear();
                 notifications=new();
+                notifications.Office.State.Save();
                 state=new();state.Save();Go(0);
             }
         });

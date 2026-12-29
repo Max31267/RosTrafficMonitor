@@ -50,6 +50,7 @@ sealed class Options
     public bool RailIcons { get; set; }
     public bool DataCache {get;set;}
     public int CacheMB {get;set;}=128;
+    public SatireOptions Jokes {get;set;}=new();
     public int Satire {get;set;}=2;
     public int Level=>Humor?Math.Clamp(Satire,1,3):0;
     public bool AwardSound {get;set;}

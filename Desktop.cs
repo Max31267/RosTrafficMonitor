@@ -81,6 +81,7 @@ partial class Shell
     internal void Quit()
     {
         RewardBanner.Clear();
+        notifications.Office.Flush();
         quitting = true;
         timer.Stop();
         ReleasePage();

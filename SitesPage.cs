@@ -16,8 +16,8 @@ partial class Shell
         {
             grid.Columns.Add(new DataGridTextColumn
             {
-                Header=title,ElementStyle=field is "Title" or "Provider"?Wrapped(field):NumberCell(field+"Sort",field is "Down" or "Up" or "Total"),Binding=new System.Windows.Data.Binding(field),
-                SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=field=="Title"?172:108
+                Header=title,ElementStyle=field is "Title" or "Provider" or "Satire"?Wrapped(field):NumberCell(field+"Sort",field is "Down" or "Up" or "Total"),Binding=new System.Windows.Data.Binding(field),
+                SortMemberPath=field+"Sort",Width=new DataGridLength(width,DataGridLengthUnitType.Star),MinWidth=field=="Title"?172:field=="Satire"?235:108
             });
         }
         Column(L("SiteTitle"),"Title",22);
@@ -27,6 +27,8 @@ partial class Shell
         Column(L("SiteReceived"),"Down",14);
         Column(L("SiteSent"),"Up",14);
         Column(L("SiteTotal"),"Total",15);
+        bool jokes=o.Level>=2 && o.Jokes.Sites;
+        if(jokes)Column("Сатира","Satire",30);
         Column(L("SiteSpeed"),"Rate",18);
         var summary=Text("",16,Accent,true);
         void Refresh()
@@ -41,6 +43,7 @@ partial class Shell
             grid.ItemsSource=data.Where(x=>filter.Match(x.Total.Down,x.Total.Up,x.Speed.Total,x.Name!="",cdn:x.Cdn!="")).OrderBy(x=>x.Name=="").ThenByDescending(x=>x.Total.Total)
                 .Select(x=>new {
                     Title=x.Name==""?L("SiteUnknown"):x.Name,TitleSort=x.Name,
+                    Satire=jokes?Lexicon.Service(x.Name):"",SatireSort=jokes?Lexicon.Service(x.Name):"",
                     Provider=x.Cdn==""?"—":x.Cdn,ProviderSort=x.Cdn,
                     Down=vm.Size(x.Total.Down),DownSort=x.Total.Down,
                     Up=vm.Size(x.Total.Up),UpSort=x.Total.Up,

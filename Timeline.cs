@@ -110,6 +110,7 @@ sealed class Timeline
 sealed record Snapshot(long Time, Row[] Live, long Streak, long Session, Totals Totals, Timeline Line,
     long FastDown, long FastTotal, long Revision)
 {
+    public Row[] Intervals {get;init;}=[];
     public static Snapshot Empty => new(Now, [], 0, Now, Totals.Empty, new(new(), new()), 0, 0, 0);
     public Dictionary<long,long> Observed(long from,long till)
     {

@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
   <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-  <Version>0.13.0</Version>
+  <Version>0.13.1</Version>
   <ApplicationManifest>app.manifest</ApplicationManifest>
   <OutputType>WinExe</OutputType>
   <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -19,6 +19,7 @@
   <PackageReference Include="WPF-UI" Version="4.3.0"/>
   <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
   <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16"/>
+  <Content Include="assets/satire/*.json" Link="satire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="flags/*.png;world.json;public_suffix_list.dat;tray.ico;ru.json" CopyToOutputDirectory="PreserveNewest"/>
  </ItemGroup>
 </Project>

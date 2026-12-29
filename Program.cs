@@ -45,7 +45,7 @@ static class Program
             bool tray = o.Configured && !smoke && args.Contains("--tray");
             var action = tray
                 ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;
-            if (action == TrayAction.Exit) return 0;
+            if (action == TrayAction.Exit){notifications.Office.Flush();return 0;}
             return RunWindow(o, engine, notifications, smoke, action == TrayAction.Widget, !ColdTray.CheckedAtStartup);
         }
         catch (Exception e)

@@ -71,6 +71,7 @@ static class AchievementService
 sealed class NotificationService
 {
     (long, long, long, DateTime, KeyValuePair<DateTime, DayTotals>[]?, decimal, decimal, decimal, decimal) lastEval;
+    public readonly Bureau Office=new();
     string currentCycle = "";
     public int? AwardLevel { get; private set; }
     public void RestoreHistory(Dashboard vm, Options o, Journal state)
@@ -135,7 +136,7 @@ sealed class NotificationService
             state.Save();
         }
 
-        if (o.Events && o.Level >= 2 && vm.S.Totals.Today.Web.Total >= 1000000000)
+        if (o.Events && o.Level == 2 && vm.S.Totals.Today.Web.Total >= 1000000000)
         {
             string key = "daily" + DateTime.Today.ToString("yyyyMMdd");
             int countries = vm.S.Totals.Milestones.Today.Count;
@@ -162,6 +163,12 @@ sealed class NotificationService
             { AwardLevel = 3; try { Notice(L("Rewards190")); } finally { AwardLevel = null; } }
         }
 
+        if(o.Level>=2 && o.Events)
+        {
+            try{Office.Evaluate(vm,o,Notice);}
+            catch(IOException){/* A locked satire journal must not stop awards or monitoring. */}
+            catch(UnauthorizedAccessException){ }
+        }
         // Traffic, time milestones and tariff changes are the only inputs.
         var stamp = (vm.S.Revision, vm.S.Totals.Milestones.Silent / 86400 + vm.S.Streak / 86400, vm.S.Totals.Active / 3600, vm.Start,
             vm.S.Totals.Past, o.Limit, o.Budget, vm.Billing.Paid, vm.Used);

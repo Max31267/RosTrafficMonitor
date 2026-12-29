@@ -6,7 +6,7 @@ namespace RTN;
 partial class Shell
 {
     string query = "";
-    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share,double? Peak,double? Average, double Speed, decimal Cost, string Status, string Partners);
+    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share,double? Peak,double? Average, double Speed, decimal Cost, string Status,int? Score,string Explanation, string Partners);
     readonly Dictionary<string, ImageSource?> icons = new();
     ImageSource? Picture(string key, bool app)
     {
@@ -83,6 +83,12 @@ partial class Shell
                 {"Name"=>164,"Status"=>230,"Rank"=>48,"Key"=>65,"Unknown"=>156,"Partners"=>120,_=>106}};
             if(prop is "Name" or "Status" or "Partners" or "Key") c.ElementStyle=Wrapped(prop);
             else c.ElementStyle=NumberCell(prop,bytes);
+            if(prop is "Score" or "Status")
+            {
+                var cell=new Style(typeof(TextBlock),c.ElementStyle);
+                cell.Setters.Add(new Setter(ToolTipProperty,new Binding("Explanation")));
+                c.ElementStyle=cell;
+            }
             if(prop is "Name" or "Status") c.Width=new DataGridLength(1.7,DataGridLengthUnitType.Star);
             grid.Columns.Add(c);
         }
@@ -112,13 +118,14 @@ partial class Shell
         Col(L("Tables307"), "Up", "N0");
         if (apps)
         {
-            if(o.Humor) Col(L("Tables311"),"Status");
+            if(o.Humor && o.Jokes.Apps) Col(L("Tables311"),"Status");
+            if(o.Level==3 && o.Jokes.Apps && o.Jokes.Score) Col("Баллы","Score");
             Col(L("Tables302"), "Foreign", "N0");
             Col(L("Tables303"), "Ru", "N0");
             Col(L("Tables304"), "Unknown", "N0");
         }
 
-        if(page==2 && o.Humor)Col(L("Tables311"),"Status");
+        if(page==2 && o.Humor && o.Jokes.Countries)Col(L("Tables311"),"Status");
         if (!history)
             Col(o.Bits ? L("Desktop111") : L("Tables308"), "Speed", "N3");
         Col(apps ? L("Tables309") : L("Tables310"), "Share", "N2");
@@ -186,22 +193,15 @@ partial class Shell
                     L("Dashboard82"),
                     L("Tables316")
                 }[new[] { 10, 30, 50, 75, 95 }.Count(x => share >= x)];
-                if(apps && o.Level>=2){
-                    if(g.Key=="")status="Личность устанавливается";
-                    else if(v.Total-ru-foreign.Total>v.Total/2)status="Отказывается от показаний";
-                    else if(foreign.Up>foreign.Down && foreign.Up>=1e9)status="Вывоз капитала";
-                    else if(g.Select(x=>x.K.Country).Distinct().Count()>=50)status="Международный посредник";
-                    else if(v.Total>=1e9 && share is >=48 and <=52)status="Двойной агент";
-                    else if(ru>=1e9 && foreign.Total==0)status="Стратегическое предприятие";
-                    else if(share>=95 && foreign.Total<1e9)status="Внештатный корреспондент";
-                    else if(o.Level==3 && foreign.Total>=10e9)status="Осваивает весь бюджет ведомства";
+                var dossier=apps && o.Level>=2 && o.Jokes.Apps ? Assessment.Describe(g.Key,v,foreign,ru,
+                    g.Where(x=>x.Cat<2).Select(x=>x.K.Country).Distinct().Count(),
+                    o.Level==3?g.Where(r=>r.At.Hour<6).SumV().Total:0,
+                    vm.Peaks.GetValueOrDefault(g.Key),o,status):new Dossier(status,null,status);
+                if(page==2 && o.Level>=2 && o.Jokes.Countries){
+                    var line=Lexicon.CountryStatus(g.Key,v,vm.Total.Total);
+                    dossier=new Dossier(line,null,line);
                 }
-                if(page==2)status=g.Key switch{
-                    "RU"=>"Внутренний рынок","??"=>"Юрисдикция уточняется",
-                    _ when o.Level>=2 && v.Up>v.Down=>"Получатель экспорта",
-                    _ when o.Level>=2 && v.Total>=1e9=>"Ключевой партнёр",
-                    _ when o.Level==3=>"Дипломатическая почта",_=>"Внешние связи"};
-                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
+                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, dossier.Status,dossier.Score,dossier.Explanation, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
             });
             items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)
                 && (exact!=null ? x.Key==exact : (x.Name+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)));
@@ -258,6 +258,8 @@ partial class Shell
                 var image=new Image{Source=Picture(group.Key,!apps),Width=20,Height=20,Margin=M(5)};
                 list.Children.Add(Ends(Row(image,name),right));
             }
+            if(o.Humor && (apps?o.Jokes.Apps:!history && o.Jokes.Countries))
+                list.Children.Add(Text("Сатира · "+entry.Explanation,13,Muted));
             if(!history)list.Children.Insert(1,Btn("Подробная аналитика →",()=>OpenEntity(apps?1:2,entry.Key),true));
             info.Children.Add(Card(list));
         }

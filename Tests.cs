@@ -168,6 +168,7 @@ static class Tests
             }
             AnalyticsTests.Run(Test);
             RewardsTests.Run(Test);
+            SatireTests.Run(Test);
             File.WriteAllLines("tests.log", log);
             File.WriteAllText("summary.txt",$"OK · {log.Count}/{log.Count}");
             return 0;

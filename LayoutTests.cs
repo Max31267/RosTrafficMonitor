@@ -16,12 +16,12 @@ partial class Shell
         {
             var app=new Application();
             app.DispatcherUnhandledException+=(_,err)=>{log.WriteLine(err.Exception);err.Handled=true;app.Shutdown(1);};
-            var opt=new Options{Quiet=true,Top=false,Ids=["test-no-adapter"]};
+            var opt=new Options{Satire=3,Quiet=true,Top=false,Ids=["test-no-adapter"]};
             bool empty=args.Contains("--empty");
             if(!empty)
             {
                 string[] codes="RU US NL GB DE FR BE SE IT ES JP CA FI BY CH PT NO IN KZ CY BR KR CN TR CZ AU UA RS DK IL HK MX EG AT EE AZ PL AR HU GR RO LV IE LU LT BG SK GE AM NZ".Split();
-                string[] apps=["Browser.exe","Messenger.exe","Studio.exe","Video.exe","Cloud.exe","Sound.exe","System.exe","Updater.exe"];
+                string[] apps=["python.exe","Discord.exe","Studio.exe","Comet.exe","Steam.exe","Codex.exe","ChatGPT.exe","RosTrafficMonitor.exe"];
                 var data=new Dictionary<Key,Volume>();
                 var t=Now-90;
                 for(int i=0;i<720;i++){
@@ -166,10 +166,16 @@ partial class Shell
                     checks++;
                 }
             }
-            for(settingsTab=0;settingsTab<5;settingsTab++)
+            for(settingsTab=0;settingsTab<6;settingsTab++)
             {
                 Go(10);
                 await Ready();
+                if(settingsTab==5){
+                    var section=(FrameworkElement)Content;
+                    section.Width=1420;section.Height=1000;UpdateLayout();
+                    Capture(light?"satire-light":"satire-dark");
+                    Check(Descendants<TextBlock>(body).Any(t=>t.Text=="Архив секретных материалов"),"satire archive");
+                }
                 if(settingsTab!=0)continue;
                 Check(Descendants<Button>(body).Any(b=>b.Content as string==L("UpdateCheck")),"manual update button");
                 var offers=Descendants<CheckBox>(body).Single(c=>(c.Content as TextBlock)?.Text==L("AutoUpdate"));

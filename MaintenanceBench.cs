@@ -16,7 +16,7 @@ static class MaintenanceBench
                 try { RunSize(n, output); }
                 finally
                 {
-                    foreach (var name in new[] { "traffic.db", "traffic.db-wal", "traffic.db-shm", "journal.json" })
+                    foreach (var name in new[] { "traffic.db", "traffic.db-wal", "traffic.db-shm", "journal.json", "bureau.json" })
                         File.Delete(FileAt(name));
                     if (!Directory.EnumerateFileSystemEntries(Home).Any()) Directory.Delete(Home);
                 }
