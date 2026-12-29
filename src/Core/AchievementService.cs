@@ -166,8 +166,10 @@ sealed class NotificationService
         if(o.Level>=2 && o.Events)
         {
             try{Office.Evaluate(vm,o,Notice);}
-            catch(IOException){/* A locked satire journal must not stop awards or monitoring. */}
-            catch(UnauthorizedAccessException){ }
+            catch(Exception e) when(e is IOException or UnauthorizedAccessException or FormatException)
+            {
+                Lexicon.Error="Сатира · "+e.GetType().Name;
+            }
         }
         // Traffic, time milestones and tariff changes are the only inputs.
         var stamp = (vm.S.Revision, vm.S.Totals.Milestones.Silent / 86400 + vm.S.Streak / 86400, vm.S.Totals.Active / 3600, vm.Start,

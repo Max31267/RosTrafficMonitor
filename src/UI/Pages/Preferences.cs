@@ -252,7 +252,7 @@ partial class Shell
                 engine.Reset();vm.ClearCache();
                 RewardBanner.Clear();
                 notifications=new();
-                notifications.Office.State.Save();
+                notifications.Office.Reset();
                 state=new();state.Save();Go(0);
             }
         });

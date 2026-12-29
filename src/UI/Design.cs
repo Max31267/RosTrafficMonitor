@@ -177,7 +177,7 @@ partial class Shell
     {
         var host=new Grid();
         host.Children.Add(grid);
-        var note=Text(L("Charts28"),16,Muted);
+        var note=Text(o.Level==3?Lexicon.Pick(Lexicon.Lines("empty"),page.ToString()):L("Charts28"),16,Muted);
         note.HorizontalAlignment=HorizontalAlignment.Center;
         note.IsHitTestVisible=false;
         void Sync()=>note.Visibility=grid.Items.Count==0?Visibility.Visible:Visibility.Collapsed;

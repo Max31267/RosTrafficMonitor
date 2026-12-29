@@ -18,7 +18,12 @@ sealed class Journal
             RewardBanner.Enqueue(text, level, o);
             return;
         }
-        if(text.StartsWith("Сатира · ",StringComparison.Ordinal) && !satireBanner)return;
+        if(text.StartsWith("Сатира · ",StringComparison.Ordinal))
+        {
+            if(satireBanner && !o.Quiet && !DesktopStatus.Full())
+                tray.ShowBalloonTip(5000, L("Desktop95")+" · Сатира", text, Forms.ToolTipIcon.None);
+            return;
+        }
         if (o.Quiet || DesktopStatus.Full() || Now - lastNotice < 60) return;
         lastNotice = Now;
         tray.ShowBalloonTip(4500, L("Desktop95"), text, Forms.ToolTipIcon.None);
@@ -226,4 +231,3 @@ partial class Shell
         Fill(Pair(journal, options, 1.45, 930), 550, 1800);
     }
 }
-

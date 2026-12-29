@@ -57,6 +57,7 @@ partial class Shell
         Add(Line(Btn("‹  Назад", BackToList), Text(title, 21, Accent, true)));
         var content = Stack();
         Add(content);
+        if(o.Level>=2 && kind==11 && o.Jokes.Sites)Add(Text("Сатира · "+Lexicon.Service(key),15,Accent,true));
         if (kind == 11)
         {
             var graph = Plot([o.Bits ? "Мбит/с" : "МБ/с"], [new double[60]], 175);
@@ -101,6 +102,18 @@ partial class Shell
             version = vm.Version;
             rows = vm.Web.Where(r => (kind == 1 ? r.K.App : r.K.Country) == key).ToArray();
             amount = rows.SumV();
+            content.Children.Clear();
+            if(o.Level>=2 && kind==1 && o.Jokes.Apps)
+            {
+                var abroad=rows.Where(x=>x.Cat==1).SumV();
+                var ru=rows.Where(x=>x.Cat==0).SumV();
+                var dossier=Assessment.Describe(key,amount,abroad,ru.Total,
+                    rows.Where(x=>x.Cat<2).Select(x=>x.K.Country).Distinct().Count(),
+                    rows.Where(x=>x.At.Hour<6).SumV().Total,vm.Peaks.GetValueOrDefault(key),o,"—");
+                content.Children.Add(Card(Caption("Сатира · материалы дела"),Text(dossier.Explanation,14,Ink)));
+            }
+            if(o.Level>=2 && kind==2 && o.Jokes.Countries)
+                content.Children.Add(Text("Сатира · "+Lexicon.CountryStatus(key,amount,vm.Total.Total),15,Accent,true));
             Draw();
             links.Children.Clear();
             links.Children.Add(Caption(kind == 1 ? "Связанные страны" : "Связанные приложения"));

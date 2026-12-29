@@ -80,7 +80,7 @@ partial class Shell
             bool bytes=prop is "Total" or "Down" or "Up" or "Unknown" or "Foreign" or "Ru";
             var c=new DataGridTextColumn{Header=title,Binding=new Binding(prop){Converter=bytes?new ByteDisplay(vm):null,
                 TargetNullValue="—",StringFormat=bytes?null:format},SortMemberPath=prop,MinWidth=prop switch
-                {"Name"=>164,"Status"=>230,"Rank"=>48,"Key"=>65,"Unknown"=>156,"Partners"=>120,_=>106}};
+                {"Name"=>164,"Average"=>148,"Peak"=>123,"Score"=>84,"Status"=>230,"Rank"=>48,"Key"=>65,"Unknown"=>156,"Partners"=>120,_=>106}};
             if(prop is "Name" or "Status" or "Partners" or "Key") c.ElementStyle=Wrapped(prop);
             else c.ElementStyle=NumberCell(prop,bytes);
             if(prop is "Score" or "Status")
@@ -206,6 +206,17 @@ partial class Shell
             items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)
                 && (exact!=null ? x.Key==exact : (x.Name+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)));
             var ranked = (history ? items.OrderByDescending(x => x.Key) : items.OrderByDescending(x => apps ? x.Foreign : x.Total)).Select((x, i) => x with { Rank = i + 1 }).ToArray();
+            if(apps && o.Level>=2 && o.Jokes.Apps)
+            {
+                for(int i=2;i<ranked.Length;i++)
+                {
+                    var item=ranked[i];
+                    if(item.Status!=ranked[i-1].Status || item.Status!=ranked[i-2].Status)continue;
+                    var alternative=item.Explanation.Split('\n').FirstOrDefault(line=>line.Length>0 && line!=item.Status && line!="—");
+                    alternative??=Lexicon.Pick(Lexicon.Lines(item.Foreign>=1e9?"large":"small"),item.Key,1);
+                    ranked[i]=item with{Status=alternative};
+                }
+            }
             leaders.Text=L("ListRows",ranked.Length);
             var scroll=FindScroll(grid);
             double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;
