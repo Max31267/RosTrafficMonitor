@@ -10,9 +10,9 @@
 
 Трафик настоящий, налог выдуман. Проект не связан с госорганами. Сатиру можно выключить в настройках. Поддерживаются Windows 10 версии 2004 и новее и Windows 11 x64.
 
-## 0.11.1 · Стабильный выпуск
+## 0.12.0 · Стабильный выпуск
 
-[Скачать установщик для Windows x64](https://github.com/Max31267/RosTrafficMonitor/releases/download/v0.11.1/RosTrafficMonitor-Setup.exe). Эта версия предлагает только стабильные обновления.
+[Скачать установщик для Windows x64](https://github.com/Max31267/RosTrafficMonitor/releases/download/v0.12.0/RosTrafficMonitor-Setup.exe). Эта версия предлагает только стабильные обновления.
 
 **Как читаются номера версий**
 

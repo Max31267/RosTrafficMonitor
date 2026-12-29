@@ -52,7 +52,7 @@ sealed partial class Store
     {
         string dir = FileAt("backups");
         Directory.CreateDirectory(dir);
-        string file = Path.Combine(dir, $"traffic-{reason}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.db");
+        string file = Path.Combine(dir, $"traffic-{reason}-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..16]}.db");
         using (var target = Open(file, SqliteOpenMode.ReadWriteCreate))
         {
             source.BackupDatabase(target);
