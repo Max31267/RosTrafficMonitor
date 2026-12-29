@@ -57,7 +57,9 @@ partial class Shell
             Background = B("#0A1528")
         };
         var zoom = new ScaleTransform();
-        var pan = new TranslateTransform();
+        var pan = new TranslateTransform(o.MapX,o.MapY);
+        zoom.ScaleX=zoom.ScaleY=Math.Clamp(o.MapZoom,1,12);
+        CurrentPage.Cleanup.Add(()=>{o.MapZoom=zoom.ScaleX;o.MapX=pan.X;o.MapY=pan.Y;o.Save();});
         var view = new Viewbox
         {
             Child = world,
@@ -161,6 +163,15 @@ partial class Shell
         };
         world.Children.Add(arcs);
         var title = Text("", 15, Accent, true);
+        var lookup=new TextBox{Width=170,Margin=M(5),ToolTip="Страна или код"};
+        int mode=0;
+        lookup.TextChanged+=(_,_)=>Refresh();
+        lookup.KeyDown+=(_,e)=>{
+            if(e.Key!=System.Windows.Input.Key.Enter)return;
+            var hit=areas.FirstOrDefault(x=>x.path.IsHitTestVisible);
+            if(hit.code!=null)Overlay(hit.code);
+        };
+        var selector=Pick(["Все страны","С трафиком","Активны сейчас","За рубежом"],0,i=>{mode=i;Refresh();});
         void Refresh()
         {
             Overlay(pinned);
@@ -172,6 +183,11 @@ partial class Shell
             foreach (var(code, path, center)in areas)
             {
                 long v = data.GetValueOrDefault(code);
+                bool hit=(Country(code)+" "+code).Contains(lookup.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)
+                    && (mode switch{1=>v>0,2=>live.GetValueOrDefault(code)>0,3=>code!="RU" && v>0,_=>true});
+                path.Opacity=hit?1:.13;
+                path.IsHitTestVisible=hit;
+                if(!hit)continue;
                 double intensity = max == 0 ? 0 : Math.Log(v + 1) / max;
                 path.Fill = new SolidColorBrush(Color.FromRgb((byte)(30 + intensity * 22), (byte)(52 + intensity * 168), (byte)(80 + intensity * 103)));
                 path.ToolTip = Country(code) + "   ·   " + vm.Size(v);
@@ -207,7 +223,7 @@ partial class Shell
 
         Refresh();
         updates.Add(Refresh);
-        Add(Line(Pick([L("Atlas2"), L("Atlas3"), L("Atlas4")], direction, i =>
+        Add(Line(Text("Поиск"),lookup,selector,Pick([L("Atlas2"), L("Atlas3"), L("Atlas4")], direction, i =>
         {
             direction = i;
             Refresh();

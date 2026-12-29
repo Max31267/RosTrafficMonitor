@@ -19,13 +19,16 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public readonly TariffService Billing = new();
     readonly HistoryReader history = new();
     public long Previous, Version;
-    public bool Loading;
+    public bool Loading,Detail;
     long revision = -1;
     PeriodData? cached;
+    public Dictionary<string,long> Peaks=new();
+    public double? EntityPeak(string key)=>Peaks.TryGetValue(key,out long v)?Scale(v):null;
 
     public void Release()
     {
         history.Dispose();
+        Peaks.Clear();
         cached = null;
         Web = Chart = [];
         Array.Clear(Amount);
@@ -97,16 +100,20 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             prior = prior - prior % 60;
             prevEnd = prevEnd - prevEnd % 60;
         }
-        var slice = page switch { 6 when Until-Begin<=86401 => Slice.Hours, 1 or 2 or 6 => Slice.Days, 4 or 8 => Slice.Hours, _ => Slice.Pairs };
+        var slice = Detail ? Slice.Hours : page switch { 6 when Until-Begin<=86401 => Slice.Hours, 1 or 2 or 6 => Slice.Days, 4 or 8 => Slice.Hours, _ => Slice.Pairs };
         long start = Period == 1 ? Begin - Begin % 60 : Begin;
         long chartStart = dayGraph ? S.Time - S.Time % 300 - 86400 : 0;
-        var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0);
+        var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0,page);
         var data = history.Read(request);
         Loading = data == null;
         if (data == null) return;
         if (revision == S.Revision && cached == data && Period != 1) return;
         revision = S.Revision;
         cached = data;
+        if(page is 1 or 2){
+            Peaks=new(data.Rates);
+            engine.MergeRates(Peaks,page,start,Until);
+        }
         Version++;
         Previous = data.Previous + hot.Web().Between(prior, prevEnd).SumV().Total;
         Chart = dayGraph ? data.Chart.Concat(hot).ToArray() : [];

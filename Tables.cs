@@ -6,7 +6,7 @@ namespace RTN;
 partial class Shell
 {
     string query = "";
-    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share, double Speed, decimal Cost, string Status, string Partners);
+    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share,double? Peak,double? Average, double Speed, decimal Cost, string Status, string Partners);
     readonly Dictionary<string, ImageSource?> icons = new();
     ImageSource? Picture(string key, bool app)
     {
@@ -79,7 +79,7 @@ partial class Shell
             if(prop=="Partners" && o.Flags){grid.Columns.Add(Partners());return;}
             bool bytes=prop is "Total" or "Down" or "Up" or "Unknown" or "Foreign" or "Ru";
             var c=new DataGridTextColumn{Header=title,Binding=new Binding(prop){Converter=bytes?new ByteDisplay(vm):null,
-                StringFormat=bytes?null:format},SortMemberPath=prop,MinWidth=prop switch
+                TargetNullValue="—",StringFormat=bytes?null:format},SortMemberPath=prop,MinWidth=prop switch
                 {"Name"=>164,"Status"=>230,"Rank"=>48,"Key"=>65,"Unknown"=>156,"Partners"=>120,_=>106}};
             if(prop is "Name" or "Status" or "Partners" or "Key") c.ElementStyle=Wrapped(prop);
             else c.ElementStyle=NumberCell(prop,bytes);
@@ -104,6 +104,10 @@ partial class Shell
         if (!apps && !history)
             Col(L("Tables301"), "Key");
         Col(L("Tables305"), "Total", "N0");
+        if(!history){
+            Col("Пик, "+(o.Bits?"Мбит/с":"МБ/с"),"Peak","N3");
+            Col("Средняя, "+(o.Bits?"Мбит/с":"МБ/с"),"Average","N3");
+        }
         Col(L("Tables306"), "Down", "N0");
         Col(L("Tables307"), "Up", "N0");
         if (apps)
@@ -146,6 +150,9 @@ partial class Shell
         string KeyOf(Row r) => apps ? r.K.App : history ? r.At.ToString("yyyy-MM-dd HH:00") : r.K.Country;
         var source=new System.Collections.ObjectModel.ObservableCollection<Entry>();
         grid.ItemsSource=source;
+        var pageState=CurrentPage;
+        var storedKey=pageState.Selection;
+        pageState.Cleanup.Add(()=>pageState.Selection=(grid.SelectedItem as Entry)?.Key);
         bool selectFirst=exact!=null;
         long displayed=-1;
         long lastVersion=-1;
@@ -156,11 +163,13 @@ partial class Shell
             if(vm.Loading)return;
             lastSearch=search.Text;
             lastVersion=vm.Version;
-            var selected = (grid.SelectedItem as Entry)?.Key;
+            var selected = (grid.SelectedItem as Entry)?.Key ?? storedKey;
+            storedKey=null;
 
             var speeds = vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
             var cost = apps ? vm.PeriodCost() : 0;
             decimal volume = o.Gb(vm.Amount[1]);
+            long seconds=vm.S.Active(vm.Begin,vm.Until);
             var items = vm.Web.GroupBy(KeyOf).Select(g =>
             {
                 var v = g.SumV();
@@ -176,7 +185,7 @@ partial class Shell
                     L("Dashboard82"),
                     L("Tables316")
                 }[new[] { 10, 30, 50, 75, 95 }.Count(x => share >= x)];
-                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
+                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, status, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
             });
             items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)
                 && (exact!=null ? x.Key==exact : (x.Name+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)));
@@ -195,7 +204,7 @@ partial class Shell
             }
             grid.SelectedItem = source.FirstOrDefault(x => x.Key == selected);
             if(grid.SelectedItem==null){info.Children.Clear();drawer.Visibility=Visibility.Collapsed;}
-            else if(grid.SelectedItem is Entry refreshed && displayed!=refreshed.Total) Details(refreshed);
+            else if(grid.SelectedItem is Entry refreshed && (drawer.Visibility!=Visibility.Visible || displayed!=refreshed.Total)) Details(refreshed);
             scroll?.ScrollToVerticalOffset(offset);
             scroll?.ScrollToHorizontalOffset(horizontal);
             changing = false;
@@ -233,15 +242,19 @@ partial class Shell
                 var image=new Image{Source=Picture(group.Key,!apps),Width=20,Height=20,Margin=M(5)};
                 list.Children.Add(Ends(Row(image,name),right));
             }
+            if(!history)list.Children.Insert(1,Btn("Подробная аналитика →",()=>OpenEntity(apps?1:2,entry.Key),true));
             info.Children.Add(Card(list));
         }
         Refresh();
         search.TextChanged += (_, _) => Refresh();
         updates.Add(()=>Refresh());
+        grid.MouseDoubleClick+=(_,_)=>{if(!history && grid.SelectedItem is Entry row)OpenEntity(apps?1:2,row.Key);};
         var tools=Line(Glyph(0xe721,Muted),search,leaders);
         var export=ExportMenu(grid);
         var tip=Text(L("Tables320")+"  "+L("UnitsHint"),12,Muted);
         tip.ToolTip=apps?L("Tables318") + (o.Humor?L("Tables319"):""):L("ColumnTip");
+        if(history)Add(AnalysisControls());
+        if(!history)Add(Text("Средняя за время наблюдения. Пик — максимум измеренных секунд с 0.12.0. Прочерк — нет замеров.",12,Muted));
         Add(Ends(tools,export),GridFilters(grid,tableKey,()=>Refresh(true),search));
         Fill(dock,310);
         Add(tip);

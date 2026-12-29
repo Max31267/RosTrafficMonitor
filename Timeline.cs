@@ -71,6 +71,10 @@ sealed class Timeline
             return (down, bytes);
         }
     }
+    public Dictionary<long,long> Observed(long from,long till)
+    {
+        lock(sync)return coverage.Where(p=>p.Key>=from && p.Key<till).ToDictionary();
+    }
     public long Active(long from, long till)
     {
         long active = 0;
@@ -107,6 +111,10 @@ sealed record Snapshot(long Time, Row[] Live, long Streak, long Session, Totals 
     long FastDown, long FastTotal, long Revision)
 {
     public static Snapshot Empty => new(Now, [], 0, Now, Totals.Empty, new(new(), new()), 0, 0, 0);
+    public Dictionary<long,long> Observed(long from,long till)
+    {
+        return Line.Observed(from,till);
+    }
     public long Active(long from, long till) => Line.Active(from, till);
     public long Peak(long from, long till, int i = 4) => Line.Peak(from, till, i);
 }
