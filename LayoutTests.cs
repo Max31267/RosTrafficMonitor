@@ -110,6 +110,7 @@ partial class Shell
         }
         (int w,int h)[] sizes=[(1440,940),(640,900),(2560,1440),(1080,1920),(3840,2160),(1366,768),
             (1920,1080),(1920,1200),(3440,1440),(5120,1440),(960,1080),(1440,2560),(2160,3840),(1280,720)];
+        bool mapOnly = args.Contains("--map-only");
         int checks=0;
         var matrix=sizes.Take(args.Contains("--matrix")?sizes.Length:2).ToList();
         if(args.Contains("--matrix"))
@@ -127,6 +128,7 @@ partial class Shell
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 for(int i=0;i<12;i++)
                 {
+                    if (mapOnly && i != 3) continue;
                     Go(i);await Ready();
                     if(i==11 && !args.Contains("--empty"))
                     {
@@ -147,6 +149,12 @@ partial class Shell
                     if(i is 1 or 2 or 4 or 11)
                     {
                         var grid=Descendants<DataGrid>(body).Single();
+                        if (i == 11)
+                        {
+                            var headers = Descendants<System.Windows.Controls.Primitives.DataGridColumnHeader>(grid)
+                                .Where(h => h.Column != null && h.IsVisible).ToArray();
+                            Check(headers.Length >= 2 && headers.All(h => h.Template == headers[0].Template), "sites header theme");
+                        }
                         Check(grid.ActualHeight>155,"small grid "+i);
                         if(size.h>800)Check(grid.ActualHeight>size.h*.42,"unused height "+i);
                         if(!args.Contains("--empty"))Check(grid.Items.Count>0,"missing rows "+i);
@@ -163,9 +171,62 @@ partial class Shell
                     await Dispatcher.Yield(DispatcherPriority.Background);UpdateLayout();
                     if(size==(1440,940) || size.w==640 || (!light && size==(2560,1440)) || i==0 && size.w==3840)
                         Capture($"{size.w}-{(light?"light":"dark")}-{i}");
+                    if (mapOnly)
+                    {
+                        var view = Descendants<Viewbox>(body).Single(v => v.Child is Canvas { Width: 1080 });
+                        var host = (Grid)view.Parent;
+                        Check(Descendants<Border>(host).Any(b => b.Child is TextBlock && b.IsVisible && b.Opacity > 0), "map labels");
+                        var transform = (TransformGroup)view.RenderTransform;
+                        var zoom = (ScaleTransform)transform.Children[0];
+                        host.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                            System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, 720)
+                            { RoutedEvent = UIElement.MouseWheelEvent });
+                        UpdateLayout();
+                        Check(Math.Abs(zoom.ScaleX - Math.Pow(1.2, 6)) < .001, "map wheel");
+                        await Task.Delay(220);
+                        var land = (Canvas)((Canvas)view.Child).Children[0];
+                        Check(land.CacheMode == null, "map restores vector outlines after zoom");
+                        Capture($"zoom-{size.w}-{light}");
+                        if (args.Contains("--map-bench"))
+                        {
+                            var move = (Action<double, double>)host.Tag;
+                            foreach (bool wheel in new[] {false,true})
+                            {
+                                long start = GC.GetAllocatedBytesForCurrentThread();
+                                var watch = Stopwatch.StartNew();
+                                for(int n=0;n<80;n++)
+                                {
+                                    move(n%20<10 ? 3 : -3, wheel ? (n%2==0 ? 1.05 : 1/1.05) : 1);
+                                    UpdateLayout();
+                                }
+                                watch.Stop();
+                                log.WriteLine($"wheel={wheel} ms={watch.Elapsed.TotalMilliseconds:F2} bytes={GC.GetAllocatedBytesForCurrentThread()-start}");
+                                if (!wheel)
+                                {
+                                    var pan = (TranslateTransform)transform.Children[1];
+                                    var labels = (Canvas)host.Children[1];
+                                    double before = pan.X;
+                                    move(before > 0 ? -170 : 170, 1);
+                                    Check(Math.Abs(pan.X-before)>120 && labels.RenderTransform == pan &&
+                                        land.CacheMode is BitmapCache && !land.IsHitTestVisible, $"map drag {before}->{pan.X} labels={labels.RenderTransform==pan} cache={land.CacheMode} hit={land.IsHitTestVisible}");
+                                    Check(labels.Children.Cast<Border>().Any(b => b.Opacity > 0), "labels during drag");
+                                    move(before-pan.X, 1);
+                                    host.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                                        System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount)
+                                        { RoutedEvent = UIElement.LostMouseCaptureEvent });
+                                    Check(land.CacheMode == null && land.IsHitTestVisible, "map drag release");
+                                }
+                            }
+                        }
+                        Descendants<Button>(body).Single(b => b.Content as string == L("Atlas6"))
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        UpdateLayout();
+                        Check(zoom.ScaleX == 1, "map reset");
+                    }
                     checks++;
                 }
             }
+            if (mapOnly) continue;
             for(settingsTab=0;settingsTab<6;settingsTab++)
             {
                 Go(10);
@@ -187,6 +248,7 @@ partial class Shell
             }
             settingsTab=0;
         }
+        if (mapOnly) { log.WriteLine($"Map layouts {checks}"); return; }
         Width=1440;Height=940;
         if(!args.Contains("--empty"))
         {

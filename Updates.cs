@@ -97,6 +97,10 @@ static class ReleaseUpdates
             if (!hash.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
                 throw new IOException(L("UpdateInvalid"));
             var start = new ProcessStartInfo(path) { UseShellExecute = false };
+            start.ArgumentList.Add("/SILENT");
+            start.ArgumentList.Add("/NORESTART");
+            if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.dat")))
+                start.ArgumentList.Add("/RTNPortable=1");
             start.ArgumentList.Add("--update");
             start.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
             start.ArgumentList.Add(Environment.ProcessPath!);
