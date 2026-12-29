@@ -76,14 +76,6 @@ partial class Shell
             applying=false;
         }
 
-        var numeric=new HashSet<string>{"Peak","Average","PeakSort","AverageSort","Total","Down","Up","TotalSort","DownSort","UpSort","RateSort","Cost","Share","Ru","Unknown","Foreign","Speed"};
-        foreach(var c in cols.Where(c=>numeric.Contains(ColumnId(c))))
-        {
-            var style=new Style(typeof(DataGridColumnHeader),grid.ColumnHeaderStyle??TryFindResource(typeof(DataGridColumnHeader)) as Style);
-            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty,HorizontalAlignment.Right));
-            style.Setters.Add(new Setter(Control.PaddingProperty,new Thickness(3,0,12,0)));
-            c.HeaderStyle=style;
-        }
         Restore(false);
         grid.SizeChanged+=(_,e)=>{if(e.WidthChanged)Fit(false);};
         grid.ColumnReordered+=(_,_)=>{

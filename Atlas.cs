@@ -46,7 +46,7 @@ partial class Shell
             result.Add((code, g, new((props.GetProperty("LABEL_X").GetDouble() + 180) * 3, (90 - props.GetProperty("LABEL_Y").GetDouble()) * 3), props.GetProperty("LABELRANK").GetInt32()));
         }
 
-        return result;
+        return result.OrderByDescending(item => item.Item2.GetArea()).ToList();
     });
     internal static double MapOffset(double offset, double cursor, double ratio, double extent, double viewport)
     {
@@ -129,7 +129,7 @@ partial class Shell
             foreach (var (land, center, rank, badge) in captions)
             {
                 badge.Visibility = Visibility.Hidden;
-                if (!land.IsHitTestVisible || scale < Math.Pow(1.65, rank - 2) * .93) continue;
+                if (!land.IsHitTestVisible || zoom.ScaleX < Math.Pow(1.5, rank - 2)) continue;
                 var point = world.TranslatePoint(center, host);
                 var size = badge.DesiredSize;
                 var rect = new Rect(point.X - size.Width / 2, point.Y - size.Height / 2, size.Width, size.Height);
@@ -148,9 +148,11 @@ partial class Shell
             if (w <= 0 || h <= 0) return;
             double level = Math.Clamp(zoom.ScaleX * factor, 1, 12);
             double ratio = level / zoom.ScaleX;
-            scale = Math.Min(w / 1080, h / 540) * level;
-            pan.X = MapOffset(pan.X, cursor.X, ratio, 1080 * scale, w);
-            pan.Y = MapOffset(pan.Y, cursor.Y, ratio, 540 * scale, h);
+            // Clamp against the fitted map, excluding letterbox margins on either axis.
+            double fit = Math.Min(w / 1080, h / 540);
+            scale = fit * level;
+            pan.X = MapOffset(pan.X, cursor.X, ratio, 1080 * scale, 1080 * fit);
+            pan.Y = MapOffset(pan.Y, cursor.Y, ratio, 540 * scale, 540 * fit);
             zoom.ScaleX = zoom.ScaleY = level;
             mesh.StrokeThickness = .75 / scale;
             foreach (var item in captions) item.land.StrokeThickness = .75 / scale;
@@ -190,7 +192,7 @@ partial class Shell
             }
         };
         var areas = new List<(string code, Shape path, Point center)>();
-        foreach (var(code, g, center, rank) in atlas.Value.OrderBy(a => a.rank))
+        foreach (var(code, g, center, rank) in atlas.Value)
         {
             var path = new Shape
             {
@@ -212,12 +214,12 @@ partial class Shell
             {
                 Background = new SolidColorBrush(Color.FromArgb(179, 9, 25, 43)),
                 CornerRadius = new(4), Padding = new(5, 1, 5, 2),
-                Child = Text(Country(code), 12, Brushes.White, true),
+                Child = Text(code switch { "US" => "США", "ZA" => "ЮАР", "AE" => "ОАЭ", "CD" => "ДР Конго", _ => Country(code) }, 12, Brushes.White, true),
                 Visibility = Visibility.Hidden
             };
             badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             labels.Children.Add(badge);
-            captions.Add((path, center, code == "??" ? 99 : Math.Max(rank, g.Bounds.Height < 45 ? 4 : 2), badge));
+            captions.Add((path, center, code == "??" ? 99 : g.Bounds.Height >= 85 ? 2 : Math.Clamp(rank, g.Bounds.Height < 45 ? 4 : 2, 7), badge));
             path.MouseEnter += (_, _) => path.Stroke = Brushes.White;
             path.MouseLeave += (_, _) => path.Stroke = B("#0C182D");
             areas.Add((code, path, center));

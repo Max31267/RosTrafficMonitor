@@ -144,6 +144,12 @@ partial class Shell
                     if(i is 1 or 2 or 4 or 11)
                     {
                         var grid=Descendants<DataGrid>(body).Single();
+                        if (i == 11)
+                        {
+                            var headers = Descendants<System.Windows.Controls.Primitives.DataGridColumnHeader>(grid)
+                                .Where(h => h.Column != null && h.IsVisible).ToArray();
+                            Check(headers.Length >= 2 && headers.All(h => h.Template == headers[0].Template), "sites header theme");
+                        }
                         Check(grid.ActualHeight>155,"small grid "+i);
                         if(size.h>800)Check(grid.ActualHeight>size.h*.42,"unused height "+i);
                         if(!args.Contains("--empty"))Check(grid.Items.Count>0,"missing rows "+i);
@@ -164,6 +170,7 @@ partial class Shell
                     {
                         var view = Descendants<Viewbox>(body).Single(v => v.Child is Canvas { Width: 1080 });
                         var host = (Grid)view.Parent;
+                        Check(Descendants<Border>(host).Any(b => b.Child is TextBlock && b.IsVisible), "map labels");
                         var transform = (TransformGroup)view.RenderTransform;
                         var zoom = (ScaleTransform)transform.Children[0];
                         host.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
