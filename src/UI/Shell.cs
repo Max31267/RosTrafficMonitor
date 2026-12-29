@@ -135,7 +135,7 @@ partial class Shell : Window
         {
             app.Resources.MergedDictionaries.Add(theme);
             app.Resources.MergedDictionaries.Add(new ControlsDictionary());
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/RosTrafficMonitor;component/Styles.xaml",UriKind.Relative)});
+            app.Resources.MergedDictionaries.Add(new ResourceDictionary{Source=new Uri("/RosTrafficMonitor;component/src/UI/Styles.xaml",UriKind.Relative)});
         }
         else
             app.Resources.MergedDictionaries[0] = theme;

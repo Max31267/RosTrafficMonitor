@@ -6,7 +6,9 @@ $output = Join-Path $PWD "out\$version"
 $folder = (Resolve-Path "$output\RosTrafficMonitor").Path
 $zip = Join-Path $PWD "out\$version\RosTrafficMonitor-win-x64.zip"
 if (Test-Path $zip) { throw 'Use an empty output directory for each release.' }
-Copy-Item README.md,THIRD-PARTY.md -Destination $folder
+Copy-Item README.md -Destination $folder
+$docs=New-Item -ItemType Directory -Force -Path (Join-Path $folder 'docs')
+Copy-Item docs/THIRD-PARTY.md,docs/PLAN.md -Destination $docs.FullName
 $licenses = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'licenses')
 $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget\packages' }
 $lock = Get-Content packages.lock.json -Raw | ConvertFrom-Json
