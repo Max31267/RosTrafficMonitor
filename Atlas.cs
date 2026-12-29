@@ -111,9 +111,12 @@ partial class Shell
         Point start = default;
         double x = 0, y = 0;
         var arcs = new Canvas { IsHitTestVisible = false };
-        var labels = new Canvas { IsHitTestVisible = false };
+        var borders = new Canvas { Width = 1080, Height = 540 };
+        world.Children.Add(borders);
+        var labels = new Canvas { IsHitTestVisible = false, RenderTransform = pan };
         host.Children.Add(labels);
-        var captions = new List<(Shape land, Point center, int rank, Border badge)>();
+        var captions = new List<(Shape land, Point center, double minZoom, Border badge, TranslateTransform offset)>();
+        var occupied = new List<Rect>();
         var gridLines = new GeometryGroup();
         for (int i = 90; i < 1080; i += 90)
             gridLines.Children.Add(new LineGeometry(new(i, 0), new(i, 540)));
@@ -121,26 +124,55 @@ partial class Shell
             gridLines.Children.Add(new LineGeometry(new(0, i), new(1080, i)));
         gridLines.Freeze();
         var mesh = new Shape { Data = gridLines, Stroke = B("#25465D"), Opacity = .38, IsHitTestVisible = false };
-        world.Children.Add(mesh);
+        borders.Children.Add(mesh);
         double scale = 1;
+        Point labelOrigin = default;
+        bool dragging = false;
         void DrawLabels()
         {
-            var occupied = new List<Rect>();
-            foreach (var (land, center, rank, badge) in captions)
+            labelOrigin = new(pan.X, pan.Y);
+            double margin = dragging ? 180 : 0;
+            occupied.Clear();
+            var transform = world.TransformToVisual(host);
+            foreach (var (land, center, minZoom, badge, offset) in captions)
             {
-                badge.Visibility = Visibility.Hidden;
-                if (!land.IsHitTestVisible || zoom.ScaleX < Math.Pow(1.5, rank - 2)) continue;
-                var point = world.TranslatePoint(center, host);
+                bool show = land.Opacity == 1 && zoom.ScaleX >= minZoom;
+                if (!show && badge.Opacity == 0) continue;
+                var point = transform.Transform(center);
                 var size = badge.DesiredSize;
                 var rect = new Rect(point.X - size.Width / 2, point.Y - size.Height / 2, size.Width, size.Height);
-                if (rect.Left < 0 || rect.Top < 0 || rect.Right > host.ActualWidth || rect.Bottom > host.ActualHeight
-                    || occupied.Any(r => r.IntersectsWith(rect))) continue;
-                Canvas.SetLeft(badge, rect.X);
-                Canvas.SetTop(badge, rect.Y);
-                badge.Visibility = Visibility.Visible;
+                show &= rect.Left >= -margin && rect.Top >= -margin && rect.Right <= host.ActualWidth + margin && rect.Bottom <= host.ActualHeight + margin;
+                if (show)
+                    foreach (var other in occupied)
+                        if (other.IntersectsWith(rect)) { show = false; break; }
+                if (show != (badge.Opacity > 0)) badge.Opacity = show ? 1 : 0;
+                if (!show) continue;
+                offset.X = rect.X - pan.X;
+                offset.Y = rect.Y - pan.Y;
                 rect.Inflate(8, 5);
                 occupied.Add(rect);
             }
+        }
+        // Changing Path.StrokeThickness forces WPF to measure every detailed outline.
+        // Keep the existing strokes during a wheel gesture, then normalize once.
+        var settle = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(140) };
+        CurrentPage.Cleanup.Add(settle.Stop);
+        void NormalizeStrokes()
+        {
+            settle.Stop();
+            if (dragging) return;
+            borders.CacheMode = null;
+            mesh.StrokeThickness = .75 / scale;
+            foreach (var item in captions) item.land.StrokeThickness = .75 / scale;
+            foreach (Shape line in arcs.Children) line.StrokeThickness = (double)line.Tag / scale;
+        }
+        settle.Tick += (_, _) => NormalizeStrokes();
+        void CacheBorders()
+        {
+            // Only cache geography. A separate layer keeps labels sharp and animated
+            // connections cannot invalidate the cache. Cap the texture at ~18 MiB.
+            double dpi = VisualTreeHelper.GetDpi(host).DpiScaleX;
+            borders.CacheMode ??= new BitmapCache(Math.Min(scale, 2.8 / dpi));
         }
         void Position(double factor = 1, Vector cursor = default)
         {
@@ -150,17 +182,53 @@ partial class Shell
             double ratio = level / zoom.ScaleX;
             // Clamp against the fitted map, excluding letterbox margins on either axis.
             double fit = Math.Min(w / 1080, h / 540);
+            bool rescale = scale != fit * level;
             scale = fit * level;
             pan.X = MapOffset(pan.X, cursor.X, ratio, 1080 * scale, 1080 * fit);
             pan.Y = MapOffset(pan.Y, cursor.Y, ratio, 540 * scale, 540 * fit);
             zoom.ScaleX = zoom.ScaleY = level;
-            mesh.StrokeThickness = .75 / scale;
-            foreach (var item in captions) item.land.StrokeThickness = .75 / scale;
-            foreach (Shape line in arcs.Children) line.StrokeThickness = (double)line.Tag / scale;
+            if (rescale)
+            {
+                if (host.IsLoaded) CacheBorders();
+                settle.Stop();
+                settle.Start();
+            }
             DrawLabels();
         }
+        void DragTo(double left, double top)
+        {
+            double limit = 540 * scale * (1 - 1 / zoom.ScaleX);
+            left = Math.Clamp(left, -limit, limit);
+            top = Math.Clamp(top, -limit / 2, limit / 2);
+            if (left == pan.X && top == pan.Y) return;
+            pan.X = left;
+            pan.Y = top;
+            if (!dragging)
+            {
+                dragging = true;
+                borders.IsHitTestVisible = false;
+                CacheBorders();
+                DrawLabels();
+            }
+            else if (Math.Abs(left-labelOrigin.X)>120 || Math.Abs(top-labelOrigin.Y)>120)
+                DrawLabels();
+        }
+        void EndDrag()
+        {
+            if (!dragging) return;
+            dragging = false;
+            borders.IsHitTestVisible = true;
+            NormalizeStrokes();
+            DrawLabels();
+        }
+        host.LostMouseCapture += (_, _) => EndDrag();
+        if (smokeMode) host.Tag = (Action<double, double>)((dx, factor) =>
+        {
+            if (factor == 1) DragTo(pan.X + dx, pan.Y);
+            else { EndDrag(); Position(factor); }
+        });
         host.SizeChanged += (_, _) => Position();
-        host.Loaded += (_, _) => Position();
+        host.Loaded += (_, _) => { Position(); NormalizeStrokes(); };
         host.MouseWheel += (_, e) =>
         {
             if (!host.IsMouseCaptured)
@@ -180,9 +248,7 @@ partial class Shell
             if (host.IsMouseCaptured)
             {
                 var d = e.GetPosition(host) - start;
-                pan.X = x + d.X;
-                pan.Y = y + d.Y;
-                Position();
+                DragTo(x + d.X, y + d.Y);
             }
         };
         host.MouseLeftButtonUp += (_, e) => {
@@ -210,20 +276,22 @@ partial class Shell
                     e.Handled = true;
                 }
             };
+            var offset = new TranslateTransform();
             var badge = new Border
             {
                 Background = new SolidColorBrush(Color.FromArgb(179, 9, 25, 43)),
                 CornerRadius = new(4), Padding = new(5, 1, 5, 2),
                 Child = Text(code switch { "US" => "США", "ZA" => "ЮАР", "AE" => "ОАЭ", "CD" => "ДР Конго", _ => Country(code) }, 12, Brushes.White, true),
-                Visibility = Visibility.Hidden
+                RenderTransform = offset, Opacity = 0
             };
             badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
             labels.Children.Add(badge);
-            captions.Add((path, center, code == "??" ? 99 : g.Bounds.Height >= 85 ? 2 : Math.Clamp(rank, g.Bounds.Height < 45 ? 4 : 2, 7), badge));
+            int priority = code == "??" ? 99 : g.Bounds.Height >= 85 ? 2 : Math.Clamp(rank, g.Bounds.Height < 45 ? 4 : 2, 7);
+            captions.Add((path, center, Math.Pow(1.5, priority - 2), badge, offset));
             path.MouseEnter += (_, _) => path.Stroke = Brushes.White;
             path.MouseLeave += (_, _) => path.Stroke = B("#0C182D");
             areas.Add((code, path, center));
-            world.Children.Add(path);
+            borders.Children.Add(path);
         }
 
 
@@ -257,8 +325,11 @@ partial class Shell
                 path.IsHitTestVisible=hit;
                 if(!hit)continue;
                 double intensity = max == 0 ? 0 : Math.Log(v + 1) / max;
-                path.Fill = new SolidColorBrush(Color.FromRgb((byte)(30 + intensity * 22), (byte)(52 + intensity * 168), (byte)(80 + intensity * 103)));
-                path.ToolTip = Country(code) + "   ·   " + vm.Size(v);
+                var color = Color.FromRgb((byte)(30 + intensity * 22), (byte)(52 + intensity * 168), (byte)(80 + intensity * 103));
+                if (path.Fill is not SolidColorBrush previous || previous.Color != color)
+                    path.Fill = new SolidColorBrush(color);
+                string tip = Country(code) + "   ·   " + vm.Size(v);
+                if (path.ToolTip as string != tip) path.ToolTip = tip;
                 if (!o.Arcs || live.GetValueOrDefault(code) <= 0)
                     continue;
                 Point origin = new((o.Lon + 180) * 3, (90 - o.Lat) * 3);
@@ -291,7 +362,7 @@ partial class Shell
         }
 
         Refresh();
-        updates.Add(Refresh);
+        updates.Add(() => { if (!dragging && !settle.IsEnabled) Refresh(); });
         Add(Line(Text("Поиск"),lookup,selector,Pick([L("Atlas2"), L("Atlas3"), L("Atlas4")], direction, i =>
         {
             direction = i;

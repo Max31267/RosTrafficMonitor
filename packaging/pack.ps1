@@ -1,8 +1,10 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path $PSScriptRoot -Parent)
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$folder = (Resolve-Path .\out\0.12.1\RosTrafficMonitor).Path
-$zip = Join-Path $PWD 'out\0.12.1\RosTrafficMonitor-win-x64.zip'
+$version = ([xml](Get-Content RosTrafficMonitor.csproj -Raw)).Project.PropertyGroup.Version
+$output = Join-Path $PWD "out\$version"
+$folder = (Resolve-Path "$output\RosTrafficMonitor").Path
+$zip = Join-Path $PWD "out\$version\RosTrafficMonitor-win-x64.zip"
 if (Test-Path $zip) { throw 'Use an empty output directory for each release.' }
 Copy-Item README.md,THIRD-PARTY.md -Destination $folder
 $licenses = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'licenses')
@@ -18,15 +20,16 @@ foreach ($target in $lock.dependencies.PSObject.Properties) {
         }
     }
 }
-$compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-$manifest = Join-Path (Split-Path $folder -Parent) 'files.txt'
-Get-ChildItem -LiteralPath $folder -File -Recurse | Where-Object { $_.FullName -ne (Join-Path $folder 'Uninstall.exe') } | ForEach-Object {
-    $_.FullName.Substring($folder.Length + 1)
-} | Set-Content -LiteralPath $manifest -Encoding UTF8
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /win32icon:logo.ico "/out:$folder\Uninstall.exe" "/resource:$manifest,Files" packaging\Uninstall.cs.source
-if ($LASTEXITCODE -ne 0) { throw 'Uninstaller compiler failed' }
+$compiler = @(
+    $env:ISCC
+    "$PWD\work\inno\ISCC.exe"
+    "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    "$([Environment]::GetFolderPath('ProgramFilesX86'))\Inno Setup 6\ISCC.exe"
+    (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+if (!$compiler) { throw 'Install Inno Setup 6.7 or set ISCC to the compiler path.' }
+if (Test-Path "$folder\Uninstall.exe") { throw 'Publish to a clean directory without the old uninstaller.' }
+& $compiler /Q "/DVersion=$version" packaging\RosTrafficMonitor.iss
+if ($LASTEXITCODE) { throw 'Inno Setup compilation failed' }
 [System.IO.Compression.ZipFile]::CreateFromDirectory($folder,$zip)
-& $compiler /nologo /target:winexe /platform:x64 /codepage:65001 /optimize+ /win32icon:logo.ico /out:out\0.12.1\RosTrafficMonitor-Setup.exe /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll /resource:out\0.12.1\RosTrafficMonitor-win-x64.zip,Payload packaging\Setup.cs.source
-if ($LASTEXITCODE -ne 0) { throw 'Compiler failed' }
-Get-FileHash out\0.12.1\RosTrafficMonitor-Setup.exe,$zip | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content out\0.12.1\SHA256SUMS.txt -Encoding Ascii
-
+Get-FileHash "$output\RosTrafficMonitor-Setup.exe",$zip | ForEach-Object { $_.Hash + '  ' + (Split-Path $_.Path -Leaf) } | Set-Content "$output\SHA256SUMS.txt" -Encoding Ascii

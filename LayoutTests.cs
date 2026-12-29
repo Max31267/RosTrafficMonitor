@@ -170,7 +170,7 @@ partial class Shell
                     {
                         var view = Descendants<Viewbox>(body).Single(v => v.Child is Canvas { Width: 1080 });
                         var host = (Grid)view.Parent;
-                        Check(Descendants<Border>(host).Any(b => b.Child is TextBlock && b.IsVisible), "map labels");
+                        Check(Descendants<Border>(host).Any(b => b.Child is TextBlock && b.IsVisible && b.Opacity > 0), "map labels");
                         var transform = (TransformGroup)view.RenderTransform;
                         var zoom = (ScaleTransform)transform.Children[0];
                         host.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
@@ -178,7 +178,41 @@ partial class Shell
                             { RoutedEvent = UIElement.MouseWheelEvent });
                         UpdateLayout();
                         Check(Math.Abs(zoom.ScaleX - Math.Pow(1.2, 6)) < .001, "map wheel");
+                        await Task.Delay(220);
+                        var land = (Canvas)((Canvas)view.Child).Children[0];
+                        Check(land.CacheMode == null, "map restores vector outlines after zoom");
                         Capture($"zoom-{size.w}-{light}");
+                        if (args.Contains("--map-bench"))
+                        {
+                            var move = (Action<double, double>)host.Tag;
+                            foreach (bool wheel in new[] {false,true})
+                            {
+                                long start = GC.GetAllocatedBytesForCurrentThread();
+                                var watch = Stopwatch.StartNew();
+                                for(int n=0;n<80;n++)
+                                {
+                                    move(n%20<10 ? 3 : -3, wheel ? (n%2==0 ? 1.05 : 1/1.05) : 1);
+                                    UpdateLayout();
+                                }
+                                watch.Stop();
+                                log.WriteLine($"wheel={wheel} ms={watch.Elapsed.TotalMilliseconds:F2} bytes={GC.GetAllocatedBytesForCurrentThread()-start}");
+                                if (!wheel)
+                                {
+                                    var pan = (TranslateTransform)transform.Children[1];
+                                    var labels = (Canvas)host.Children[1];
+                                    double before = pan.X;
+                                    move(before > 0 ? -170 : 170, 1);
+                                    Check(Math.Abs(pan.X-before)>120 && labels.RenderTransform == pan &&
+                                        land.CacheMode is BitmapCache && !land.IsHitTestVisible, $"map drag {before}->{pan.X} labels={labels.RenderTransform==pan} cache={land.CacheMode} hit={land.IsHitTestVisible}");
+                                    Check(labels.Children.Cast<Border>().Any(b => b.Opacity > 0), "labels during drag");
+                                    move(before-pan.X, 1);
+                                    host.RaiseEvent(new System.Windows.Input.MouseEventArgs(
+                                        System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount)
+                                        { RoutedEvent = UIElement.LostMouseCaptureEvent });
+                                    Check(land.CacheMode == null && land.IsHitTestVisible, "map drag release");
+                                }
+                            }
+                        }
                         Descendants<Button>(body).Single(b => b.Content as string == L("Atlas6"))
                             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                         UpdateLayout();
