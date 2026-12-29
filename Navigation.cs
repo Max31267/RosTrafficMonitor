@@ -20,7 +20,7 @@ partial class Shell
     {
         var nav=Stack();
         var labels=new List<FrameworkElement>();
-        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.12.0",11,Muted,true));
+        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.12.1",11,Muted,true));
         labels.Add(caption);
         var brand=new Image{Source=Brand(),Width=34,Height=34,Margin=M(4)};
         var logo=Btn("",()=>{o.RailIcons=!o.RailIcons; o.Save(); Go(index);});

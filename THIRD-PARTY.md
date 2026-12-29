@@ -2,7 +2,7 @@
 
 [IP Geolocation by DB-IP](https://db-ip.com/). [DB-IP Country Lite](https://db-ip.com/db/download/ip-to-country-lite) распространяется по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). База загружается по выбору пользователя, в поставку не включена.
 
-Карта построена на [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), публичное достояние. Используется [Admin 0 Countries 1:110m](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson). На таком масштабе некоторые небольшие территории отсутствуют. Границы, страны и дуги показаны для визуализации измерений. Миниатюры флагов — [FlagCDN](https://flagcdn.com/).
+Карта построена на [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/), публичное достояние. Используется [Admin 0 Countries 1:50m](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson). На таком масштабе некоторые небольшие территории отсутствуют. Границы, страны и дуги показаны для визуализации измерений. Миниатюры флагов — [FlagCDN](https://flagcdn.com/).
 
 [Npcap](https://npcap.com/guide/) устанавливается отдельно и используется в соответствии с условиями разработчика.
 

@@ -4,9 +4,9 @@ namespace RTN;
 partial class Shell
 {
     int direction;
-    static readonly Lazy<List<(string code, Geometry geo, Point center)>> atlas = new(() =>
+    static readonly Lazy<List<(string code, Geometry geo, Point center, int rank)>> atlas = new(() =>
     {
-        var result = new List<(string, Geometry, Point)>();
+        var result = new List<(string, Geometry, Point, int)>();
         using var doc = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "world.json")));
         foreach (var f in doc.RootElement.GetProperty("features").EnumerateArray())
         {
@@ -43,18 +43,24 @@ partial class Shell
             }
 
             g.Freeze();
-            result.Add((code, g, new((props.GetProperty("LABEL_X").GetDouble() + 180) * 3, (90 - props.GetProperty("LABEL_Y").GetDouble()) * 3)));
+            result.Add((code, g, new((props.GetProperty("LABEL_X").GetDouble() + 180) * 3, (90 - props.GetProperty("LABEL_Y").GetDouble()) * 3), props.GetProperty("LABELRANK").GetInt32()));
         }
 
         return result;
     });
+    internal static double MapOffset(double offset, double cursor, double ratio, double extent, double viewport)
+    {
+        double limit = Math.Max(0, (extent - viewport) / 2);
+        return Math.Clamp(cursor + (offset - cursor) * ratio, -limit, limit);
+    }
+
     void Map()
     {
         var world = new Canvas
         {
             Width = 1080,
             Height = 540,
-            Background = B("#0A1528")
+            Background = Brushes.Transparent
         };
         var zoom = new ScaleTransform();
         var pan = new TranslateTransform(o.MapX,o.MapY);
@@ -77,7 +83,7 @@ partial class Shell
         {
             MinHeight=220,
             ClipToBounds = true,
-            Background = world.Background
+            Background = new RadialGradientBrush(Color.FromRgb(16, 43, 65), Color.FromRgb(7, 17, 34))
         };
         host.Children.Add(view);
         string? selection = null;
@@ -104,11 +110,59 @@ partial class Shell
         }
         Point start = default;
         double x = 0, y = 0;
+        var arcs = new Canvas { IsHitTestVisible = false };
+        var labels = new Canvas { IsHitTestVisible = false };
+        host.Children.Add(labels);
+        var captions = new List<(Shape land, Point center, int rank, Border badge)>();
+        var gridLines = new GeometryGroup();
+        for (int i = 90; i < 1080; i += 90)
+            gridLines.Children.Add(new LineGeometry(new(i, 0), new(i, 540)));
+        for (int i = 90; i < 540; i += 90)
+            gridLines.Children.Add(new LineGeometry(new(0, i), new(1080, i)));
+        gridLines.Freeze();
+        var mesh = new Shape { Data = gridLines, Stroke = B("#25465D"), Opacity = .38, IsHitTestVisible = false };
+        world.Children.Add(mesh);
+        double scale = 1;
+        void DrawLabels()
+        {
+            var occupied = new List<Rect>();
+            foreach (var (land, center, rank, badge) in captions)
+            {
+                badge.Visibility = Visibility.Hidden;
+                if (!land.IsHitTestVisible || scale < Math.Pow(1.65, rank - 2) * .93) continue;
+                var point = world.TranslatePoint(center, host);
+                var size = badge.DesiredSize;
+                var rect = new Rect(point.X - size.Width / 2, point.Y - size.Height / 2, size.Width, size.Height);
+                if (rect.Left < 0 || rect.Top < 0 || rect.Right > host.ActualWidth || rect.Bottom > host.ActualHeight
+                    || occupied.Any(r => r.IntersectsWith(rect))) continue;
+                Canvas.SetLeft(badge, rect.X);
+                Canvas.SetTop(badge, rect.Y);
+                badge.Visibility = Visibility.Visible;
+                rect.Inflate(8, 5);
+                occupied.Add(rect);
+            }
+        }
+        void Position(double factor = 1, Vector cursor = default)
+        {
+            double w = host.ActualWidth, h = host.ActualHeight;
+            if (w <= 0 || h <= 0) return;
+            double level = Math.Clamp(zoom.ScaleX * factor, 1, 12);
+            double ratio = level / zoom.ScaleX;
+            scale = Math.Min(w / 1080, h / 540) * level;
+            pan.X = MapOffset(pan.X, cursor.X, ratio, 1080 * scale, w);
+            pan.Y = MapOffset(pan.Y, cursor.Y, ratio, 540 * scale, h);
+            zoom.ScaleX = zoom.ScaleY = level;
+            mesh.StrokeThickness = .75 / scale;
+            foreach (var item in captions) item.land.StrokeThickness = .75 / scale;
+            foreach (Shape line in arcs.Children) line.StrokeThickness = (double)line.Tag / scale;
+            DrawLabels();
+        }
+        host.SizeChanged += (_, _) => Position();
+        host.Loaded += (_, _) => Position();
         host.MouseWheel += (_, e) =>
         {
-            zoom.ScaleX = zoom.ScaleY = Math.Clamp(zoom.ScaleX * (e.Delta > 0 ? 1.25 : .8), 1, 12);
-            if (zoom.ScaleX == 1)
-                pan.X = pan.Y = 0;
+            if (!host.IsMouseCaptured)
+                Position(Math.Pow(1.2, e.Delta / 120d), e.GetPosition(host) - new Point(host.ActualWidth / 2, host.ActualHeight / 2));
             e.Handled = true;
         };
         host.MouseLeftButtonDown += (_, e) =>
@@ -126,6 +180,7 @@ partial class Shell
                 var d = e.GetPosition(host) - start;
                 pan.X = x + d.X;
                 pan.Y = y + d.Y;
+                Position();
             }
         };
         host.MouseLeftButtonUp += (_, e) => {
@@ -135,7 +190,7 @@ partial class Shell
             }
         };
         var areas = new List<(string code, Shape path, Point center)>();
-        foreach (var(code, g, center)in atlas.Value)
+        foreach (var(code, g, center, rank) in atlas.Value.OrderBy(a => a.rank))
         {
             var path = new Shape
             {
@@ -153,14 +208,23 @@ partial class Shell
                     e.Handled = true;
                 }
             };
+            var badge = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(179, 9, 25, 43)),
+                CornerRadius = new(4), Padding = new(5, 1, 5, 2),
+                Child = Text(Country(code), 12, Brushes.White, true),
+                Visibility = Visibility.Hidden
+            };
+            badge.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            labels.Children.Add(badge);
+            captions.Add((path, center, code == "??" ? 99 : Math.Max(rank, g.Bounds.Height < 45 ? 4 : 2), badge));
+            path.MouseEnter += (_, _) => path.Stroke = Brushes.White;
+            path.MouseLeave += (_, _) => path.Stroke = B("#0C182D");
             areas.Add((code, path, center));
             world.Children.Add(path);
         }
 
-        var arcs = new Canvas
-        {
-            IsHitTestVisible = false
-        };
+
         world.Children.Add(arcs);
         var title = Text("", 15, Accent, true);
         var lookup=new TextBox{Width=170,Margin=M(5),ToolTip="Страна или код"};
@@ -175,6 +239,7 @@ partial class Shell
         void Refresh()
         {
             Overlay(pinned);
+            bool changed = false;
             var data = vm.Web.Where(r => r.Cat < 2).GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             var live = vm.S.Live.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             double max = Math.Log(1 + data.Values.DefaultIfEmpty().Max());
@@ -185,6 +250,7 @@ partial class Shell
                 long v = data.GetValueOrDefault(code);
                 bool hit=(Country(code)+" "+code).Contains(lookup.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)
                     && (mode switch{1=>v>0,2=>live.GetValueOrDefault(code)>0,3=>code!="RU" && v>0,_=>true});
+                changed |= path.IsHitTestVisible != hit;
                 path.Opacity=hit?1:.13;
                 path.IsHitTestVisible=hit;
                 if(!hit)continue;
@@ -206,7 +272,7 @@ partial class Shell
                 {
                     Data = new PathGeometry([curve]),
                     Stroke = B("#FBB879"),
-                    StrokeThickness = .7 + size * 2,
+                    Tag = .7 + size * 2, StrokeThickness = (.7 + size * 2) / scale,
                     StrokeDashArray = [4, 3],
                     Opacity = .35 + .65 * size,
                     Effect = new System.Windows.Media.Effects.DropShadowEffect
@@ -219,6 +285,7 @@ partial class Shell
                 arc.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, new DoubleAnimation(direction == 1 ? 0 : 7, direction == 1 ? 7 : 0, TimeSpan.FromSeconds(.95)));
                 arcs.Children.Add(arc);
             }
+            if (changed && host.IsLoaded) DrawLabels();
         }
 
         Refresh();
@@ -227,7 +294,7 @@ partial class Shell
         {
             direction = i;
             Refresh();
-        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => {zoom.ScaleX=zoom.ScaleY=1;pan.X=pan.Y=0;Overlay(null);})));
+        }), title, Flag(L("Atlas5"), o.Arcs, v => o.Arcs = v), Btn(L("Atlas6"), () => {Position(1 / zoom.ScaleX);Overlay(null);})));
         var map=new Grid();
         map.Children.Add(host);
         map.Children.Add(detail);
@@ -235,7 +302,7 @@ partial class Shell
         Add(
             Line(Text(L("Atlas7"),13,Muted),new Border{Width=180,Height=9,Margin=M(8),
                 Background=new LinearGradientBrush(Color.FromRgb(30,52,80),Color.FromRgb(52,220,183),0)},Text(L("Atlas8"),13,Accent),Text(L("Atlas9"),13,Muted)), new Expander{Header=L("MapOptions"),Margin=M(5),Content=Stack(Text(L("Atlas10"),13,Muted),
-                Line(Field(L("Atlas11"),o.Lat,s=>o.Lat=(double)Number(s,-90,90)),Field(L("Atlas12"),o.Lon,s=>o.Lon=(double)Number(s,-180,180))),Text("Natural Earth • 1:110m",11,Muted))});
+                Line(Field(L("Atlas11"),o.Lat,s=>o.Lat=(double)Number(s,-90,90)),Field(L("Atlas12"),o.Lon,s=>o.Lon=(double)Number(s,-180,180))),Text("Natural Earth • 1:50m",11,Muted))});
     }
 }
 

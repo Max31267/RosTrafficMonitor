@@ -105,6 +105,7 @@ partial class Shell
         }
         (int w,int h)[] sizes=[(1440,940),(640,900),(2560,1440),(1080,1920),(3840,2160),(1366,768),
             (1920,1080),(1920,1200),(3440,1440),(5120,1440),(960,1080),(1440,2560),(2160,3840),(1280,720)];
+        bool mapOnly = args.Contains("--map-only");
         int checks=0;
         var matrix=sizes.Take(args.Contains("--matrix")?sizes.Length:2).ToList();
         if(args.Contains("--matrix"))
@@ -122,6 +123,7 @@ partial class Shell
                 await Dispatcher.Yield(DispatcherPriority.Background);
                 for(int i=0;i<12;i++)
                 {
+                    if (mapOnly && i != 3) continue;
                     Go(i);await Ready();
                     if(i==11 && !args.Contains("--empty"))
                     {
@@ -158,9 +160,27 @@ partial class Shell
                     await Dispatcher.Yield(DispatcherPriority.Background);UpdateLayout();
                     if(size==(1440,940) || size.w==640 || (!light && size==(2560,1440)) || i==0 && size.w==3840)
                         Capture($"{size.w}-{(light?"light":"dark")}-{i}");
+                    if (mapOnly)
+                    {
+                        var view = Descendants<Viewbox>(body).Single(v => v.Child is Canvas { Width: 1080 });
+                        var host = (Grid)view.Parent;
+                        var transform = (TransformGroup)view.RenderTransform;
+                        var zoom = (ScaleTransform)transform.Children[0];
+                        host.RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(
+                            System.Windows.Input.Mouse.PrimaryDevice, Environment.TickCount, 720)
+                            { RoutedEvent = UIElement.MouseWheelEvent });
+                        UpdateLayout();
+                        Check(Math.Abs(zoom.ScaleX - Math.Pow(1.2, 6)) < .001, "map wheel");
+                        Capture($"zoom-{size.w}-{light}");
+                        Descendants<Button>(body).Single(b => b.Content as string == L("Atlas6"))
+                            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        UpdateLayout();
+                        Check(zoom.ScaleX == 1, "map reset");
+                    }
                     checks++;
                 }
             }
+            if (mapOnly) continue;
             for(settingsTab=0;settingsTab<5;settingsTab++)
             {
                 Go(10);
@@ -176,6 +196,7 @@ partial class Shell
             }
             settingsTab=0;
         }
+        if (mapOnly) { log.WriteLine($"Map layouts {checks}"); return; }
         Width=1440;Height=940;
         if(!args.Contains("--empty"))
         {
