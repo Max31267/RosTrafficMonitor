@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
   <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-  <Version>0.12.2</Version>
-  <ApplicationManifest>app.manifest</ApplicationManifest>
+  <Version>0.13.1</Version>
+  <ApplicationManifest>src/App/app.manifest</ApplicationManifest>
   <OutputType>WinExe</OutputType>
   <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   <UseWPF>true</UseWPF>
   <UseWindowsForms>true</UseWindowsForms>
   <Nullable>enable</Nullable>
-  <ApplicationIcon>logo.ico</ApplicationIcon>
+  <ApplicationIcon>assets/branding/logo.ico</ApplicationIcon>
   <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
   <DefaultItemExcludes>$(DefaultItemExcludes);.sdk/**;work/**;out/**</DefaultItemExcludes>
  </PropertyGroup>
@@ -19,7 +19,9 @@
   <PackageReference Include="WPF-UI" Version="4.3.0"/>
   <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
   <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16"/>
-  <Content Include="flags/*.png;world.json;public_suffix_list.dat;tray.ico;ru.json" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="assets/satire/*.json" Link="satire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="assets/flags/*.png" Link="flags/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
+  <Content Include="assets/data/*;assets/branding/tray.ico;assets/locale/ru.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
  </ItemGroup>
 </Project>
 
