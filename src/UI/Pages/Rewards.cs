@@ -72,7 +72,7 @@ partial class Shell
         }
         else
         {
-            var seals = new[] { "UA", "GB", "BY", "AU", "₽", "↑", "CH", "CN", "MN", "20", "½", "24", "US", "↑↑", "×10", "98", "СГ", "84", "GL", "VA", "15", "EU", "1М", "AQ", "5", "ВД", "5М", "7", "KP", "UN", "30" };
+            var seals = new[] { "UA", "GB", "BY", "AU", "₽", "↑", "CH", "CN", "MN", "20", "½", "24", "US", "↑↑", "×10", "98", "СГ", "84", "GL", "VA", "15", "EU", "1М", "AQ", "5", "ВД", "5М", "7", "KP", "UN", "30", "IM" };
             var badge = Text(seals[g.Id - 35], 17, c, true);
             badge.HorizontalAlignment = HorizontalAlignment.Center; grid.Children.Add(badge);
         }

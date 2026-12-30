@@ -227,7 +227,7 @@ partial class Shell
                 }
             }
             if (mapOnly) continue;
-            for(settingsTab=0;settingsTab<6;settingsTab++)
+            for(settingsTab=0;settingsTab<8;settingsTab++)
             {
                 Go(10);
                 await Ready();
@@ -250,6 +250,16 @@ partial class Shell
         }
         if (mapOnly) { log.WriteLine($"Map layouts {checks}"); return; }
         Width=1440;Height=940;
+        o.Blocks.Reverse();o.Hidden.Add(1);o.Hidden.Add(3);
+        Go(0);await Ready();
+        Check(!engine.Sites.Visible,"hidden site leaderboard skips publication");
+        o.Blocks.Reverse();o.Hidden.Clear();
+        var panelScreen=Forms.Screen.AllScreens[0].DeviceName;
+        OpenMini(new("A",panelScreen,3,o.Tint,1));
+        OpenMini(new("B",panelScreen,12,o.Tint,1));
+        Check(panels.Count==2,"two independent widgets");
+        foreach(var w in panels.Keys.ToArray())w.Close();
+        Check(panels.Count==0,"widget cleanup");
         if(!args.Contains("--empty"))
         {
             o.DataCache=true;

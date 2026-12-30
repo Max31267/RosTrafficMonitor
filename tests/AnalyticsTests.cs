@@ -48,5 +48,38 @@ static class AnalyticsTests
         test(Observation.Gaps(new() { [h] = 60, [h + 180] = 60 }, h, h + 240).Single() == (h + 60, h + 180), "missing intervals");
         site.Clear();
         test(site.Items.Length == 0, "site reset");
+        var first=Unix(new DateTime(2028,2,1,1,2,3));
+        var end=Unix(new DateTime(2028,2,29,23,59,59));
+        void AddSite(long now)
+        {
+            site.Add(new(flow,false,400,now,new("www.pingpong.net")),new(0,400),false);
+            site.Publish(now,1);
+        }
+        AddSite(first);
+        test(!File.Exists(FileAt("sites.db")),"session has no database");
+        site.Configure(true,first);
+        AddSite(first);
+        site.Publish(first+1,3);
+        site.Drain()!.Save();
+        site=new SiteMeter();
+        site.Configure(true,end);
+        AddSite(end);
+        site.Drain()!.Save();
+        test(site.Items.Single().Total.Up==800 && site.Items.Single().Peak==400,"restart preserves calendar month");
+        test(site.Items.Single().Average==160,"monthly site average survives restart");
+        var activity=SiteHistory.Read("pingpong.net",SiteHistory.Month(end));
+        test(activity.Count==2 && activity.Last().First==first && activity.First().Last==end,"first to last day");
+        site.Publish(end+1);
+        site.Drain()!.Save();
+        test(site.Items.Length==0 && SiteHistory.Read("pingpong.net",0).Count==0,"month purge");
+        SiteHistory.Delete();
+        var offline=new Options();
+        var token=offline.OnlineToken;
+        offline.SetOffline(true);
+        test(token.IsCancellationRequested && offline.OnlineToken.IsCancellationRequested,"cancel network in offline mode");
+        offline.Save();
+        test(Load<Options>("settings.json").OnlineToken.IsCancellationRequested,"persist offline preference");
+        offline.SetOffline(false);
+        test(!offline.OnlineToken.IsCancellationRequested,"resume network");
     }
 }

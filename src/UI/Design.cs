@@ -39,7 +39,7 @@ partial class Shell
 
     Brush PanelBrush => B(o.Light ? "#FFFFFF" : "#1D242C");
 
-    Brush Accent => B(o.Light ? "#007665" : "#63E4BC");
+    Brush Accent => B(o.Highlight.Length==7?o.Highlight:o.Light ? "#007665" : "#63E4BC");
 
     static Thickness M(double n) => new(n);
     static StackPanel Stack(params UIElement[] elements)

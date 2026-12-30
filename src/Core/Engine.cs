@@ -9,7 +9,47 @@ sealed class Engine : IDisposable
     public readonly Geo Geo = new();
     public readonly SiteMeter Sites = new();
     public double[] SiteSeries(string name){lock(gate)return Sites.Recent(name,Now);}
-    public void ClearSites() { lock (gate) Sites.Clear(); }
+    public string ArchiveError="";
+    public void ClearSites()
+    {
+        lock(writing)lock(gate)
+        {
+            SiteHistory.Delete();
+            Sites.Configure(options.MonthlySites,Now);
+            ArchiveError="";
+        }
+    }
+    public void SiteMode(bool monthly)
+    {
+        lock(writing)lock(gate)
+        {
+            if(!monthly)SiteHistory.Delete();
+            Sites.Configure(monthly,Now);
+            options.MonthlySites=monthly;
+            ArchiveError="";
+        }
+    }
+    void SaveSites()
+    {
+        SiteHistory? batch;
+        lock(gate)batch=Sites.Drain();
+        if(batch==null)return;
+        try{batch.Save();ArchiveError="";}
+        catch(Exception ex)
+        {
+            lock(gate)Sites.Retry(batch);
+            ArchiveError="История сайтов · "+ex.GetType().Name;
+        }
+    }
+    public List<SiteHistory.Sample> Activity(string name)
+    {
+        lock(writing)
+        {
+            if(!options.MonthlySites)return [];
+            SaveSites();
+            return SiteHistory.Read(name,SiteHistory.Month(Now));
+        }
+    }
     readonly Owners owners = new();
     readonly Options options;
     readonly CancellationTokenSource stop = new();
@@ -43,6 +83,9 @@ sealed class Engine : IDisposable
     {
         options = o;
         Sites.Visible = false;
+        if(o.MonthlySites)
+            try{Sites.Configure(true,Now);}
+            catch(Exception ex){ArchiveError="Архив не открыт · "+ex.GetType().Name;}
         store.Compact(o.Keep);
         last = Now;
         session = boundary = store.FreshSession(last);
@@ -87,7 +130,7 @@ sealed class Engine : IDisposable
                     try { owners.Refresh(); OwnerError = ""; }
                     catch (Exception ex) { OwnerError = "IP Helper · " + ex.GetType().Name; }
                 }
-                if (options.AutoGeo && Now >= update && geoUpdate.IsCompleted)
+                if (!options.Offline && options.AutoGeo && Now >= update && geoUpdate.IsCompleted)
                 {
                     update = Now + 3600;
                     if (!Geo.Date.StartsWith(DateTime.UtcNow.ToString("yyyy-MM")))
@@ -103,7 +146,7 @@ sealed class Engine : IDisposable
 
     async Task UpdateGeo()
     {
-        try { await Geo.Install(); }
+        try { await Geo.Install(online:options.OnlineToken); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception ex) { Geo.Error = "GeoIP · " + ex.GetType().Name; }
     }
@@ -249,6 +292,7 @@ sealed class Engine : IDisposable
     {
         lock (writing)
         {
+            SaveSites();
             Dictionary<long, long[]> p;
             Dictionary<Key, Volume> b;
             Dictionary<long, long> m;
@@ -317,7 +361,7 @@ sealed class Engine : IDisposable
                 lock (gate)
                 {
                     Net.ResetGeneration();
-                    Sites.Clear();
+                    ClearSites();
                     second.Clear();
                     spare.Clear();
                     session = boundary = last = Now;

@@ -96,7 +96,9 @@ partial class Shell
             label.Text = L("Preferences122");
             try
             {
-                await Task.Run(() => engine.Geo.Install(path));
+                if(path==null && o.Offline){label.Text="Автономный режим. Выберите локальную базу.";return;}
+                var token=path==null?o.OnlineToken:default;
+                await Task.Run(() => engine.Geo.Install(path,token));
                 o.AutoGeo = path == null;
                 if (auto != null)
                     auto.IsChecked = o.AutoGeo;
@@ -133,8 +135,8 @@ partial class Shell
             Theme();
             if(wizard)Wizard(3);else Go(page);
         }
-        var look=Line(Btn(L("DarkMode"),()=>{o.Light=false;o.Save();Redraw();},!o.Light),
-            Btn(L("LightMode"),()=>{o.Light=true;o.Save();Redraw();},o.Light));
+        var look=Line(Btn(L("DarkMode"),()=>{o.WindowsTheme=false;o.Light=false;o.Save();Redraw();},!o.Light),
+            Btn(L("LightMode"),()=>{o.WindowsTheme=false;o.Light=true;o.Save();Redraw();},o.Light));
         return Card(Text(L("Preferences141"),18,Ink,true),Divider(),Caption(L("LookMode")),look,
             Stack(Text("Уровень сатиры",13,Muted),Pick(["Выключена","Умеренная","Полная","Цифровая диктатура"],o.Level,i=>{o.Humor=i!=0;o.Satire=i;o.Save();if(!wizard)Go(page);})),Divider(),
             Tiles(200,2,Stack(Text(L("UnitsVolume"),13,Muted),
@@ -169,6 +171,12 @@ partial class Shell
             1 => Database(),
             2 => Tariff(),
             _ => Appearance(true)});
+        if(step==0)panel.Children.Add(Flag("Автономный режим · без запросов GitHub и DB-IP",o.Offline,o.SetOffline));
+        if(step==3)
+            panel.Children.Add(Flag("Хранить историю сайтов локально до конца месяца",o.MonthlySites,v=>{
+                if(!v && !ConfirmSiteClear()){Wizard(3);return;}
+                engine.SiteMode(v);vm.Period=o.OpenPeriod=v?5:0;
+            }));
         var buttons = Line();
         if (step > 0)
             buttons.Children.Add(Btn(L("Preferences147"), () => Wizard(step - 1)));
@@ -202,16 +210,18 @@ partial class Shell
         const string path = @"Software\Microsoft\Windows\CurrentVersion\Run";
         using var key = Registry.CurrentUser.OpenSubKey(path);
         var choices=Line();
-        string[] sections=[L("General"),L("Network"),L("Geo"),L("Desktop93"),L("Diagnostics"),"Сатира"];
+        string[] sections=[L("General"),L("Network"),L("Geo"),L("Desktop93"),L("Diagnostics"),"Сатира","Конфиденциальность","Персонализация"];
         for(int i=0;i<sections.Length;i++){
             int tab=i;
             choices.Children.Add(Btn(sections[i],()=>{settingsTab=tab;Go(10);},i==settingsTab));
         }
         Add(choices,Divider());
+        if(settingsTab==7){Personalize();return;}
+        if(settingsTab==6){Privacy();return;}
         if(settingsTab==5){SatireSettings();return;}
         if(settingsTab==1){if(!Network.Installed)Add(Driver());Add(Adapters());return;}
         if(settingsTab==2){Add(Database());return;}
-        if(settingsTab==3){Add(Pair(WidgetOptions(),WidgetPreview(),1.45,890));return;}
+        if(settingsTab==3){Add(Pair(WidgetOptions(),WidgetPreview(),1.45,890),PanelBuilder());return;}
         if(settingsTab==0){
         var startupCheck=Flag(L("AutoUpdate"),o.AutoUpdate,v=>o.AutoUpdate=v);
         updates.Add(()=>startupCheck.IsChecked=o.AutoUpdate);

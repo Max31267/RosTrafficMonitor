@@ -4,7 +4,7 @@ partial class Shell
     Border Leaders(int target)
     {
         bool apps=target==1,sites=target==11;
-        string title=NeutralPages[target]+(sites?"  ·  "+L("Charts35"):"");
+        string title=NeutralPages[target]+(sites?"  ·  "+SitePeriod:"");
         var list=Stack(Ends(Text(title,17,Ink,true),Btn(L("More")+"  ›",()=>Go(target))));
         var names=new TextBlock[5];
         var sizes=new TextBlock[5];

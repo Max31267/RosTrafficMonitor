@@ -61,7 +61,7 @@ partial class Shell
         if (kind == 11)
         {
             var graph = Plot([o.Bits ? "Мбит/с" : "МБ/с"], [new double[60]], 175);
-            Add(Card(Text("Последняя минута", 17, Ink, true), graph, Text(L("SitePrivacy"), 13, Muted)));
+            Add(Card(Text("Последняя минута", 17, Ink, true), graph, Text(SitePrivacy, 13, Muted)));
             SiteMeter.Item? current = null;
             void UpdateSite()
             {
@@ -70,8 +70,8 @@ partial class Shell
                 if (site == current && content.Children.Count > 0) return;
                 current = site;
                 content.Children.Clear();
-                if (site == null) { content.Children.Add(Text("Нет данных сеанса")); return; }
-                content.Children.Add(Pane(Stack(Caption("Текущий сеанс"), Text(vm.Size(site.Total.Total), 28, Ink, true),
+                if (site == null) { content.Children.Add(Text("Нет данных за период")); return; }
+                content.Children.Add(Pane(Stack(Caption(SitePeriod), Text(vm.Size(site.Total.Total), 28, Ink, true),
                     Text("↓ " + vm.Size(site.Total.Down) + "     ↑ " + vm.Size(site.Total.Up)),
                     Text("CDN   ·   " + (site.Cdn == "" ? "—" : site.Cdn), 16, Muted)), true));
                 content.Children.Add(Tiles(260, 3, Card(Text("Пик"), Text(vm.SpeedText(site.Peak), 20, Accent, true)),
@@ -79,6 +79,7 @@ partial class Shell
                     Card(Text("Сейчас"), Text(vm.SpeedText(site.Speed.Total), 20, Ink, true))));
 
             }
+            if(o.MonthlySites) ActivityPanel(key);
             UpdateSite(); updates.Add(UpdateSite); return;
         }
 

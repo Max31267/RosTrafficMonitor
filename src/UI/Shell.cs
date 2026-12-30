@@ -53,7 +53,7 @@ partial class Shell : Window
         vm.history.Ready=()=>Dispatcher.InvokeAsync(()=>{
             if(!IsVisible || quitting || !vm.Loading || !o.Configured)return;
             Safe(()=>{
-                vm.Update(page,page==0 && interval==4);
+                vm.Update(page,page==0 && !o.Hidden.Contains(1) && interval==4);
                 if(vm.Loading)return;
                 if(waitingForReport){Go(8);return;}
                 foreach(var refresh in updates.ToArray())refresh();
@@ -126,6 +126,7 @@ partial class Shell : Window
 
     void Theme()
     {
+        if(o.WindowsTheme)o.Light=WindowsLight();
         var app = Application.Current;
         var theme = new ThemesDictionary
         {
@@ -153,7 +154,12 @@ partial class Shell : Window
     void Pulse()
     {
         bool visible=IsVisible && o.Configured;
-        if (visible) vm.Update(page,page==0 && interval==4);
+        if(visible && o.WindowsTheme && Environment.TickCount64>=nextThemeCheck)
+        {
+            nextThemeCheck=Environment.TickCount64+5000;
+            if(WindowsLight()!=o.Light){Theme();Go(page);return;}
+        }
+        if (visible) vm.Update(page,page==0 && !o.Hidden.Contains(1) && interval==4);
         else vm.RefreshLive();
         BackgroundTick();
         if (visible && vm.Loading && statusLine!=null)
@@ -173,8 +179,8 @@ partial class Shell : Window
         else ReleasePage();
         page=index;
         vm.Detail=entity!=null;
-        engine.Sites.Visible=index is 0 or 11;
-        vm.Update(index,index==0 && interval==4);
+        engine.Sites.Visible=index==11 || index==0 && !o.Hidden.Contains(3);
+        vm.Update(index,index==0 && !o.Hidden.Contains(1) && interval==4);
         waitingForReport=index==8 && vm.Loading;
         var root=new DockPanel{Background=CanvasBrush};
         var left=Navigation(index,root);
@@ -224,7 +230,12 @@ partial class Shell : Window
             body.Children.Add(item);
     }
 
-    static void OpenUrl(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    void OpenUrl(string url)
+    {
+        if(o.Offline && url.StartsWith("https:",StringComparison.OrdinalIgnoreCase))
+        {MessageBox.Show("В автономном режиме внешние ссылки отключены.");return;}
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
 }
 
 

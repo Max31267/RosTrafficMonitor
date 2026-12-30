@@ -88,6 +88,7 @@ partial class Shell
         tray.ContextMenuStrip?.Dispose();
         tray.Icon?.Dispose();
         tray.Dispose();
+        foreach(var window in panels.Keys.ToArray())window.Close();
         widget?.Close();
         o.Save();
         Application.Current.Shutdown();
@@ -95,6 +96,7 @@ partial class Shell
 
     void BackgroundTick()
     {
+        foreach(var update in panels.Values.ToArray())update();
         tray.Text = DesktopStatus.Text(vm);
         if (widget != null)
         {

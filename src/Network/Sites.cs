@@ -165,6 +165,47 @@ static class Hostnames
 
 sealed class SiteMeter
 {
+    internal SiteHistory? Archive;
+    long nextMonth;
+    public void Configure(bool monthly,long now)
+    {
+        Clear();
+        Archive=null;
+        if(!monthly)return;
+        var archive=new SiteHistory();
+        archive.Load(this,now);
+        Archive=archive;
+        nextMonth=Unix(Local(archive.Start).AddMonths(1));
+    }
+    internal void Restore(string name,Volume total,long peak,string cdns,double seconds)
+    {
+        counts[name]=(total,default,new(cdns.Split(',',StringSplitOptions.RemoveEmptyEntries)));
+        maxima[name]=peak;
+        observed=seconds;
+    }
+    void Rollover(long time)
+    {
+        if(Archive==null || time<nextMonth)return;
+        Clear();
+        Archive=new SiteHistory{Start=SiteHistory.Month(time)};
+        nextMonth=Unix(Local(Archive.Start).AddMonths(1));
+    }
+    internal SiteHistory? Drain()
+    {
+        var old=Archive;
+        if(old!=null)Archive=new SiteHistory{Start=old.Start,Seconds=observed};
+        return old;
+    }
+    internal void Retry(SiteHistory old)
+    {
+        if(Archive==null || Archive.Start!=old.Start)return;
+        foreach(var (key,s) in old.Pending)
+        {
+            if(!Archive.Pending.TryGetValue(key,out var later))Archive.Pending[key]=s;
+            else Archive.Pending[key]=later with{First=Math.Min(s.First,later.First),Last=Math.Max(s.Last,later.Last),
+                Bytes=s.Bytes+later.Bytes,Peak=Math.Max(s.Peak,later.Peak)};
+        }
+    }
     readonly Dictionary<Flow,(Site site,long until)> flows=new();
     readonly Dictionary<IPAddress,Answer> dns=new();
     readonly Dictionary<string,(Volume total,Volume live,HashSet<string> providers)> counts=new();
@@ -174,6 +215,8 @@ sealed class SiteMeter
     public volatile Item[] Items=[];
     public void Add(Frame f,Volume bytes,bool local)
     {
+        Rollover(f.Time);
+        if(Archive!=null && f.Time<Archive.Start)return;
         var key=f.Socket;
         if(f.Info?.Answers is {} answers)
         {
@@ -212,6 +255,7 @@ sealed class SiteMeter
         row.providers??=new();
         if(name!=""&&!string.IsNullOrEmpty(site.Cdn))row.providers.Add(site.Cdn);
         counts[name]=(row.total+bytes,row.live+bytes,row.providers);
+        Archive?.Add(f.Time,name,bytes,name==""?"":site.Cdn);
         changed.Add(name);
     }
     readonly HashSet<string> changed = new();
@@ -228,6 +272,7 @@ sealed class SiteMeter
     public volatile bool Visible = true;
     public void Publish(long now,double elapsed = 1,bool active=true)
     {
+        Rollover(now);
         if (now >= sweep)
         {
             sweep = now + 15;
@@ -238,11 +283,20 @@ sealed class SiteMeter
         foreach(var key in changed)
         {
             long rate=counts[key].live.PerSecond(elapsed).Total;
+            if(Archive!=null)
+            {
+                var minute=now-now%60;
+                var k=(key,minute);
+                if(!Archive.Pending.ContainsKey(k))k=(key,minute-60);
+                if(Archive.Pending.TryGetValue(k,out var sample))
+                    Archive.Pending[k]=sample with{Peak=Math.Max(rate,sample.Peak)};
+            }
             maxima[key]=Math.Max(maxima.GetValueOrDefault(key),rate);
             if(!series.TryGetValue(key,out var samples))series[key]=samples=new();
             if(samples.Count>=60)samples.Dequeue();
             samples.Enqueue((now,rate));
         }
+        if(Archive!=null)Archive.Seconds=observed;
         Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed),maxima.GetValueOrDefault(x.Key),x.Value.total.PerSecond(observed).Total)).ToArray() : [];
         foreach(var key in changed)
         {
@@ -251,5 +305,5 @@ sealed class SiteMeter
         }
         changed.Clear();
     }
-    public void Clear(){observed=0;series.Clear();maxima.Clear();flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
+    public void Clear(){Archive?.Pending.Clear();if(Archive!=null)Archive.Seconds=0;observed=0;series.Clear();maxima.Clear();flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
 }

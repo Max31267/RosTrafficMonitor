@@ -10,7 +10,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public Volume Total, Rate;
     public decimal Used, Cost, Remaining, Percent, Average, Current, Forecast;
     public DateTime Start, End;
-    public int Period = 2;
+    public int Period = o.OpenPeriod is 0 or 2 or 5 ? o.OpenPeriod : 5;
     public DateTime From = DateTime.Today.AddDays(-6), To = DateTime.Today;
     public long Begin, Until;
     string status = "";
@@ -113,8 +113,14 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
         Loading = data == null;
         if(data==null)
         {
-            if(page==6 && Period==2 && cached==null){
+            if(page==6 && Period is 2 or 5 && cached==null){
                 var value=S.Totals.Today;
+                if(Period==5)
+                    foreach(var (day,totals) in S.Totals.Past.Reverse())
+                    {
+                        if(day<month)break;
+                        for(int i=0;i<4;i++)value=value.Add(i,totals[i]);
+                    }
                 Web=value.Rows(Begin)[..3];
                 for(int i=0;i<4;i++)Amount[i]=value[i];
                 Total=value.Web;

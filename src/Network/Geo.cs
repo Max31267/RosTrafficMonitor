@@ -6,7 +6,7 @@ namespace RTN;
 sealed class Geo : IDisposable
 {
     static readonly IPNetwork[] special = "0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 192.0.2.0/24 192.88.99.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/3 ::/96 64:ff9b::/96 64:ff9b:1::/48 100::/64 2001:2::/48 2001:10::/28 2001:20::/28 2001:db8::/32 3fff::/20 fc00::/7 fe80::/10 fec0::/10 ff00::/8".Split().Select(IPNetwork.Parse).ToArray();
-    static readonly HttpClient http = new()
+    static readonly HttpClient http = new(new RequestLog("База стран"))
     {
         Timeout = TimeSpan.FromMinutes(3)
     };
@@ -107,9 +107,10 @@ sealed class Geo : IDisposable
         }
     }
 
-    public async Task Install(string? source = null)
+    public async Task Install(string? source = null, CancellationToken online=default)
     {
-        var cancel = lifetime.Token;
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token,online);
+        var cancel = linked.Token;
         await write.WaitAsync(cancel).ConfigureAwait(false);
         var tmp = path + ".next";
         try
