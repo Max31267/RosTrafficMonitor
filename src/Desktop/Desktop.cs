@@ -78,10 +78,24 @@ partial class Shell
             Go(page);
     }
 
-    internal void Quit()
+    void ReturnIfIdle()
     {
+        if(engine is not WindowCollector || quitting || !o.Configured)return;
+        Dispatcher.InvokeAsync(()=>
+        {
+            if(quitting || IsVisible || widget!=null || panels.Count!=0 || engine is WindowCollector {Installing:true} || ReleaseUpdates.InProgress)return;
+            ShutdownDesktop(CollectorHost.ReturnToTray);
+        });
+    }
+
+    internal void Quit()=>ShutdownDesktop(0);
+
+    void ShutdownDesktop(int code)
+    {
+        if(quitting)return;
         RewardBanner.Clear();
         notifications.Office.Flush();
+        if(engine is WindowCollector remote)remote.Handoff(notifications.Progress,new(page,vm.Period,vm.From,vm.To,settingsTab,calendarUnit,calendarDate));
         quitting = true;
         timer.Stop();
         ReleasePage();
@@ -91,13 +105,14 @@ partial class Shell
         foreach(var window in panels.Keys.ToArray())window.Close();
         widget?.Close();
         o.Save();
-        Application.Current.Shutdown();
+        Application.Current.Shutdown(code);
     }
 
     void BackgroundTick()
     {
         foreach(var update in panels.Values.ToArray())update();
         tray.Text = DesktopStatus.Text(vm);
+        if(!IsVisible)ReturnIfIdle();
         if (widget != null)
         {
             if (o.HideGame && Full())
@@ -161,6 +176,7 @@ partial class Shell
             widget.Close();
             widget = null;
             renderWidget = null;
+            ReturnIfIdle();
             return;
         }
 
@@ -202,7 +218,8 @@ partial class Shell
             Background = Brushes.Transparent,
             ShowInTaskbar = false,
             Topmost = o.Top,
-            Opacity = o.Opacity,
+            Opacity = smokeMode && engine is WindowCollector?0:o.Opacity,
+            ShowActivated=false,
             ResizeMode = ResizeMode.NoResize,
             SizeToContent = SizeToContent.WidthAndHeight,
             Content = box
@@ -222,6 +239,7 @@ partial class Shell
             foreach (var a in actions)
                 a();
         };
+        w.Closed+=(_,_)=>{widget=null;renderWidget=null;ReturnIfIdle();};
         renderWidget();
         w.Show();
         var h = new WindowInteropHelper(w).Handle;

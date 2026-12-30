@@ -20,8 +20,7 @@ static class DesktopStatus
         + "\n" + vm.Both(vm.Rate) + "\n" + vm.Percent.ToString("N1") + " %";
 }
 
-// No secondary process or second packet reader. On opening a window, pass
-// the running engine and notification state directly to the WPF message loop.
+// This loop runs only while the desktop process is absent.
 sealed class ColdTray : Forms.NativeWindow, IDisposable
 {
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint modifiers, uint key);
@@ -32,10 +31,13 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
     readonly Forms.ContextMenuStrip menu = new();
     readonly Forms.Timer timer = new() { Interval = 1000 };
     readonly bool registered;
+    readonly CancellationTokenSource lifetime=new();
+    Task checking=Task.CompletedTask;
+    bool finishing;
     TrayAction action;
     public static bool CheckedAtStartup { get; private set; }
 
-    ColdTray(Options o, Engine engine, NotificationService notifications)
+    ColdTray(Options o, Engine engine, NotificationService notifications,bool startup,bool probe)
     {
         var vm = new Dashboard(engine, o);
         var journal = Load<Journal>("journal.json");
@@ -45,7 +47,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         {
             vm.RefreshLive();
             icon.Text = DesktopStatus.Text(vm);
-            if (engine.Net.Active && !engine.Net.Paused)
+            if ((engine.Net.Active || probe) && !engine.Net.Paused)
                 notifications.Evaluate(vm, o, journal, Notice, o.Sounds && DesktopStatus.Full());
         }
         icon.Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "tray.ico"));
@@ -56,9 +58,9 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         menu.Items.Add(L("Desktop94"), null, (_, _) => Finish(TrayAction.Exit));
         icon.DoubleClick += (_, _) => Finish(TrayAction.Open);
         icon.Text = L("Desktop95");
-        icon.Visible = true;
+        icon.Visible = !probe;
         CreateHandle(new Forms.CreateParams { Parent = new IntPtr(-3) });
-        registered = RegisterHotKey(Handle, 42, 0x4003, "TRM"[Math.Clamp(o.Shortcut, 0, 2)]);
+        registered = !probe && RegisterHotKey(Handle, 42, 0x4003, "TRM"[Math.Clamp(o.Shortcut, 0, 2)]);
         timer.Tick += (_, _) =>
         {
             try { Tick(); }
@@ -68,18 +70,18 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         {
             timer.Tick -= Startup;
             CheckedAtStartup = true;
-            _ = ReleaseUpdates.Check(o, () =>
-            {
-                if (Application.Current?.MainWindow is Shell window) window.Quit();
-                else Finish(TrayAction.Exit);
-            }, tray: true);
+            checking = ReleaseUpdates.Check(o, () => Finish(TrayAction.Exit), tray: true,lifetime:lifetime.Token);
         }
-        timer.Tick += Startup;
+        if(startup)timer.Tick += Startup;
         timer.Start();
     }
 
-    void Finish(TrayAction next)
+    async void Finish(TrayAction next)
     {
+        if(finishing)return;
+        finishing=true;
+        lifetime.Cancel();
+        if(next!=TrayAction.Exit)await checking;
         action = next;
         loop.ExitThread();
     }
@@ -90,9 +92,10 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
         else base.WndProc(ref m);
     }
 
-    public static TrayAction Run(Options o, Engine engine, NotificationService notifications)
+    public static TrayAction Run(Options o, Engine engine, NotificationService notifications,bool startup=true, Func<bool>? done=null)
     {
-        using var tray = new ColdTray(o, engine, notifications);
+        using var tray = new ColdTray(o, engine, notifications,startup,done!=null);
+        if(done!=null)tray.timer.Tick+=(_,_)=>{if(done())tray.Finish(TrayAction.Exit);};
         Forms.Application.Run(tray.loop);
         return tray.action;
     }
@@ -100,6 +103,7 @@ sealed class ColdTray : Forms.NativeWindow, IDisposable
     public void Dispose()
     {
         RewardBanner.Clear();
+        lifetime.Cancel();lifetime.Dispose();
         timer.Dispose();
         if (registered) UnregisterHotKey(Handle, 42);
         DestroyHandle();

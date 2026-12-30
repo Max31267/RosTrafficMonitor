@@ -90,7 +90,8 @@ partial class Shell
             Text(o.Offline?"Внешние ссылки, проверка версии и загрузка DB-IP отключены. Локальную базу можно импортировать."
                 :"GitHub получает запросы обновлений, DB-IP — запросы базы стран. Обнаруженные адреса сверяются локально.",14,Muted),
             Text("Последние 20 обращений за запуск · размер ответа по заголовку сервера",13,Muted),
-            Live(RequestLog.Summary,13,Ink),Line(Btn("Очистить журнал запросов",RequestLog.Clear)));
+            Live(()=>engine is WindowCollector peer?"Сборщик\n"+peer.Requests+"\nИнтерфейс\n"+RequestLog.Summary():RequestLog.Summary(),13,Ink),
+            Line(Btn("Очистить журнал запросов",()=>{RequestLog.Clear();if(engine is WindowCollector peer)peer.ClearRequests();})));
         if(o.Level>0)own.Children.Add(Text("РосТрафикНадзор не продаёт ваши данные. Мы даже не знаем, кому их продать.",16,Accent,true));
         Add(PeriodPreferences(),Pair(Card(own),StoragePreferences(),1,930),Card(Text("Локальные данные",18,Ink,true),sizes,estimate,
             Text(Home,13,Muted),Text("Настройки и резервные копии хранятся отдельно. Очистка истории сайтов не удаляет общие счётчики.",13,Muted),

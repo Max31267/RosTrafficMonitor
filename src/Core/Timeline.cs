@@ -15,6 +15,36 @@ sealed class Timeline
         this.peaks = peaks;
         this.coverage = new(coverage);
     }
+    public TimelineDelta Delta(long since,long session)
+    {
+        lock(sync)
+        {
+            long hour=since-since%3600,minute=since-since%60;
+            if(since==0 || Now-since>3600)return new(Recent(1),new(peaks),new(coverage));
+            Dictionary<long,long[]> latestPeaks=new();
+            Dictionary<long,long> latestCoverage=new();
+            long until=Now;
+            if(session>=hour && peaks.TryGetValue(session,out var sessionPeak))latestPeaks[session]=sessionPeak;
+            for(long t=hour;t<=until;t+=3600)
+                if(peaks.TryGetValue(t,out var peak))latestPeaks[t]=peak;
+            for(long t=minute;t<=until;t+=60)
+                if(coverage.TryGetValue(t,out var value))latestCoverage[t]=value;
+            return new(Recent(since+1),latestPeaks,latestCoverage);
+        }
+    }
+    public void Apply(TimelineDelta delta)
+    {
+        lock(sync)
+        {
+            foreach(var pair in delta.Peaks)peaks[pair.Key]=pair.Value;
+            foreach(var pair in delta.Coverage)coverage[pair.Key]=pair.Value;
+            foreach(var sample in delta.Samples)
+            {
+                if(count>0 && Back(0).Time>=sample.Time)continue;
+                ring[head]=sample;head=(head+1)%ring.Length;count=Math.Min(ring.Length,count+1);
+            }
+        }
+    }
     public void Observe(long t, long seconds)
     {
         lock (sync) coverage[t] = seconds;

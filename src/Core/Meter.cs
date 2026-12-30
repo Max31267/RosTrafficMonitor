@@ -155,5 +155,10 @@ sealed class Options
         return history.Where(r => r.Cat == 1 && r.K.T < until).GroupBy(r => Start(r.At)).Sum(g => Charge(Gb(g.SumV())) - Charge(Gb(g.Where(r => r.K.T < from).SumV())));
     }
 
-    public void Save() => Atomic(FileAt("settings.json"), this);
+    internal Action? Saved;
+    public void Save()
+    {
+        Atomic(FileAt("settings.json"),this);
+        Saved?.Invoke();
+    }
 }

@@ -3,7 +3,7 @@ using System.Net.NetworkInformation;
 
 namespace RTN;
 
-sealed class Engine : IDisposable
+sealed partial class Engine : IDisposable
 {
     public readonly Network Net = new();
     public readonly Geo Geo = new();
@@ -95,6 +95,19 @@ sealed class Engine : IDisposable
     readonly Lock gate = new(), accounting = new(), writing = new();
     readonly Task capture, reader, tick;
     Task save = Task.CompletedTask, geoUpdate = Task.CompletedTask;
+    Task manualGeo=Task.CompletedTask;
+    internal Task InstallRequested(string? file)
+    {
+        if(file==null && options.Offline)throw new InvalidOperationException("Автономный режим");
+        if(!manualGeo.IsCompleted)throw new InvalidOperationException("База загружается");
+        var token=file==null?options.OnlineToken:default;
+        return manualGeo=Task.Run(()=>Geo.Install(file,token));
+    }
+    internal void ReleaseDesktop()
+    {
+        lock(gate){Sites.Visible=false;Sites.Items=[];}
+        GC.Collect(2,GCCollectionMode.Optimized,false);
+    }
     public volatile Snapshot Current = Snapshot.Empty;
     public volatile string Error = "", WriteError = "", OwnerError = "";
     int restart = 1;
@@ -179,18 +192,37 @@ sealed class Engine : IDisposable
 
     async Task Consume()
     {
-        await foreach (var f in Net.Queue.Reader.ReadAllAsync())
+        var input=Net.Queue.Reader;
+        var batch=new (Frame Frame,string Country,string Name)[64];
+        while(await input.WaitToReadAsync().ConfigureAwait(false))
         {
-            string cc = Geo.Find(f.Socket.Remote), name = owners.Get(f.Socket);
-            var v = f.Incoming ? new Volume(f.Size, 0) : new Volume(0, f.Size);
-            lock (gate)
+            int n=0;
+            while(n<batch.Length && input.TryRead(out var frame))
             {
-                if (f.Generation != Net.Generation) continue;
-                Key k = new(Math.Max(session, f.Time - f.Time % 60), cc, name);
-                if(options.RecordTraffic)second[k] = second.GetValueOrDefault(k) + v;
-                try { Sites.Add(f, v, cc == "LAN"); }
-                catch (Exception ex) { Error = "Sites · " + ex.GetType().Name; }
+                var socket=frame.Socket;
+                if(n>0 && socket==batch[n-1].Frame.Socket)
+                    batch[n]=(frame,batch[n-1].Country,batch[n-1].Name);
+                else batch[n]=(frame,Geo.Find(socket.Remote),owners.Get(socket));
+                n++;
             }
+            lock(gate)
+            {
+                for(int i=0;i<n;i++)
+                {
+                    var (f,cc,name)=batch[i];
+                    if(f.Generation!=Net.Generation)continue;
+                    var v=f.Incoming?new Volume(f.Size,0):new Volume(0,f.Size);
+                    if(options.RecordTraffic)
+                    {
+                        var key=new Key(Math.Max(session,f.Time-f.Time%60),cc,name);
+                        ref Volume counter=ref CollectionsMarshal.GetValueRefOrAddDefault(second,key,out _);
+                        counter+=v;
+                    }
+                    try{Sites.Add(f,v,cc=="LAN");}
+                    catch(Exception ex){Error="Sites · "+ex.GetType().Name;}
+                }
+            }
+            Array.Clear(batch,0,n);
         }
     }
 
@@ -260,7 +292,7 @@ sealed class Engine : IDisposable
                 (second, spare) = (spare, second);
                 Sites.Publish(now, elapsed,Net.Active && !Net.Paused);
             }
-            var live = new Row[spare.Count];
+            Row[] live=spare.Count==0?[]:new Row[spare.Count];
             Row[] raw=options.Level>=2 && options.Events && spare.Count>0?new Row[spare.Count]:[];
             int pos = 0;
             var bytes = new Volume[4];
@@ -416,6 +448,7 @@ sealed class Engine : IDisposable
         {
             Task.WaitAll(capture, reader, tick);
             Task.WaitAll(save, geoUpdate);
+            try{manualGeo.GetAwaiter().GetResult();}catch(Exception){/* reported by Geo */}
             Publish();
             Flush();
         }
