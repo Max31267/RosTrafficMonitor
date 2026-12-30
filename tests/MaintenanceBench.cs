@@ -107,7 +107,7 @@ static class MaintenanceBench
         vm.ClearCache();o.DataCache=false;
         Measure("Goals", () =>
         {
-            if (AchievementService.Goals(vm, o).Count != 66) throw new InvalidDataException("Goal count");
+            if (AchievementService.Goals(vm, o).Count != 67) throw new InvalidDataException("Goal count");
         });
         vm.Release();
         var service = new NotificationService();

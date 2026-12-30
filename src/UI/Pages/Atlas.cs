@@ -46,7 +46,8 @@ partial class Shell
             result.Add((code, g, new((props.GetProperty("LABEL_X").GetDouble() + 180) * 3, (90 - props.GetProperty("LABEL_Y").GetDouble()) * 3), props.GetProperty("LABELRANK").GetInt32()));
         }
 
-        return result.OrderByDescending(item => item.Item2.GetArea()).ToList();
+        // Label priority only needs an approximate size. Avoid flattening every coastline.
+        return result.OrderByDescending(item => item.Item2.Bounds.Width*item.Item2.Bounds.Height).ToList();
     });
     internal static double MapOffset(double offset, double cursor, double ratio, double extent, double viewport)
     {
@@ -162,6 +163,13 @@ partial class Shell
             settle.Stop();
             if (dragging) return;
             borders.CacheMode = null;
+            if(labels.Opacity==0)
+            {
+                labels.Opacity=1;
+                DrawLabels();
+            }
+            arcs.Opacity=1;
+            if(mesh.StrokeThickness==.75/scale)return;
             mesh.StrokeThickness = .75 / scale;
             foreach (var item in captions) item.land.StrokeThickness = .75 / scale;
             foreach (Shape line in arcs.Children) line.StrokeThickness = (double)line.Tag / scale;
@@ -189,11 +197,16 @@ partial class Shell
             zoom.ScaleX = zoom.ScaleY = level;
             if (rescale)
             {
-                if (host.IsLoaded) CacheBorders();
+                if (host.IsLoaded && factor!=1)
+                {
+                    if(!settle.IsEnabled) CacheBorders();
+                    labels.Opacity=0;
+                    if(arcs.Children.Count>0)arcs.Opacity=0;
+                }
                 settle.Stop();
                 settle.Start();
             }
-            DrawLabels();
+            if(factor==1 || !settle.IsEnabled) DrawLabels();
         }
         void DragTo(double left, double top)
         {
@@ -201,16 +214,16 @@ partial class Shell
             left = Math.Clamp(left, -limit, limit);
             top = Math.Clamp(top, -limit / 2, limit / 2);
             if (left == pan.X && top == pan.Y) return;
-            pan.X = left;
-            pan.Y = top;
+            if(left!=pan.X)pan.X=left;
+            if(top!=pan.Y)pan.Y=top;
             if (!dragging)
             {
                 dragging = true;
+                if(arcs.Children.Count>0)arcs.Opacity=0;
                 borders.IsHitTestVisible = false;
                 CacheBorders();
-                DrawLabels();
             }
-            else if (Math.Abs(left-labelOrigin.X)>120 || Math.Abs(top-labelOrigin.Y)>120)
+            if (Math.Abs(left-labelOrigin.X)>160 || Math.Abs(top-labelOrigin.Y)>160)
                 DrawLabels();
         }
         void EndDrag()
@@ -299,6 +312,10 @@ partial class Shell
         var title = Text("", 15, Accent, true);
         var lookup=new TextBox{Width=170,Margin=M(5),ToolTip="Страна или код"};
         int mode=0;
+        var routes=new Dictionary<string,Shape>();
+        var names=areas.Select(x=>x.code).Distinct().ToDictionary(c=>c,c=>Country(c)+" "+c);
+        var previousOrigin=new Point(double.NaN,double.NaN);
+        var stroke=B("#FBB879");
         lookup.TextChanged+=(_,_)=>Refresh();
         lookup.KeyDown+=(_,e)=>{
             if(e.Key!=System.Windows.Input.Key.Enter)return;
@@ -311,18 +328,22 @@ partial class Shell
             Overlay(pinned);
             bool changed = false;
             var data = vm.Web.Where(r => r.Cat < 2).GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
-            var live = vm.S.Live.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
+            var live = vm.PeriodLive.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             double max = Math.Log(1 + data.Values.DefaultIfEmpty().Max());
             title.Text = L("Atlas1") + data.Count(x => x.Value > 0);
-            arcs.Children.Clear();
+            Point origin = new((o.Lon + 180) * 3, (90 - o.Lat) * 3);
+            if(origin!=previousOrigin){routes.Clear();arcs.Children.Clear();previousOrigin=origin;}
+            var queryText=lookup.Text.Trim();
             foreach (var(code, path, center)in areas)
             {
                 long v = data.GetValueOrDefault(code);
-                bool hit=(Country(code)+" "+code).Contains(lookup.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)
+                bool hit=names[code].Contains(queryText,StringComparison.CurrentCultureIgnoreCase)
                     && (mode switch{1=>v>0,2=>live.GetValueOrDefault(code)>0,3=>code!="RU" && v>0,_=>true});
                 changed |= path.IsHitTestVisible != hit;
                 path.Opacity=hit?1:.13;
                 path.IsHitTestVisible=hit;
+                bool active=hit && o.Arcs && live.GetValueOrDefault(code)>0;
+                if(!active && routes.Remove(code,out var stale)) arcs.Children.Remove(stale);
                 if(!hit)continue;
                 double intensity = max == 0 ? 0 : Math.Log(v + 1) / max;
                 var color = Color.FromRgb((byte)(30 + intensity * 22), (byte)(52 + intensity * 168), (byte)(80 + intensity * 103));
@@ -330,33 +351,22 @@ partial class Shell
                     path.Fill = new SolidColorBrush(color);
                 string tip = Country(code) + "   ·   " + vm.Size(v);
                 if (path.ToolTip as string != tip) path.ToolTip = tip;
-                if (!o.Arcs || live.GetValueOrDefault(code) <= 0)
-                    continue;
-                Point origin = new((o.Lon + 180) * 3, (90 - o.Lat) * 3);
-                var curve = new PathFigure
+                if(!active)continue;
+                if(!routes.TryGetValue(code,out var arc))
                 {
-                    StartPoint = origin,
-                    IsClosed = false,
-                    IsFilled = false
-                };
-                curve.Segments.Add(new QuadraticBezierSegment(new((origin.X + center.X) / 2, Math.Min(origin.Y, center.Y) - 55), center, true));
-                double size = Math.Clamp(Math.Log10(1 + live[code]) / 7, 0, 1);
-                var arc = new Shape
-                {
-                    Data = new PathGeometry([curve]),
-                    Stroke = B("#FBB879"),
-                    Tag = .7 + size * 2, StrokeThickness = (.7 + size * 2) / scale,
-                    StrokeDashArray = [4, 3],
-                    Opacity = .35 + .65 * size,
-                    Effect = new System.Windows.Media.Effects.DropShadowEffect
-                    {
-                        ShadowDepth = 0,
-                        Color = Colors.Orange,
-                        BlurRadius = 4
-                    }
-                };
-                arc.BeginAnimation(System.Windows.Shapes.Shape.StrokeDashOffsetProperty, new DoubleAnimation(direction == 1 ? 0 : 7, direction == 1 ? 7 : 0, TimeSpan.FromSeconds(.95)));
-                arcs.Children.Add(arc);
+                    var curve=new PathFigure{StartPoint=origin,IsFilled=false};
+                    curve.Segments.Add(new QuadraticBezierSegment(
+                        new((origin.X+center.X)/2,Math.Min(origin.Y,center.Y)-55),center,true));
+                    var geometry=new PathGeometry([curve]);
+                    geometry.Freeze();
+                    arc=new Shape {Data=geometry,Stroke=stroke,StrokeDashArray=[4,3]};
+                    routes[code]=arc;
+                    arcs.Children.Add(arc);
+                }
+                double size=Math.Clamp(Math.Log10(1+live[code])/7,0,1);
+                arc.Tag=.7+size*2;
+                arc.StrokeThickness=(double)arc.Tag/scale;
+                arc.Opacity=.35+.65*size;
             }
             if (changed && host.IsLoaded) DrawLabels();
         }

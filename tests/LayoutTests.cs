@@ -227,7 +227,7 @@ partial class Shell
                 }
             }
             if (mapOnly) continue;
-            for(settingsTab=0;settingsTab<6;settingsTab++)
+            for(settingsTab=0;settingsTab<8;settingsTab++)
             {
                 Go(10);
                 await Ready();
@@ -250,8 +250,45 @@ partial class Shell
         }
         if (mapOnly) { log.WriteLine($"Map layouts {checks}"); return; }
         Width=1440;Height=940;
+        o.Blocks.Reverse();o.Hidden.Add(1);o.Hidden.Add(3);
+        Go(0);await Ready();
+        Check(!engine.Sites.Visible,"hidden site leaderboard skips publication");
+        o.Blocks.Reverse();o.Hidden.Clear();
+        var panelScreen=Forms.Screen.AllScreens[0].DeviceName;
+        OpenMini(new("A",panelScreen,3,o.Tint,1));
+        OpenMini(new("B",panelScreen,12,o.Tint,1));
+        Check(panels.Count==2,"two independent widgets");
+        foreach(var w in panels.Keys.ToArray())w.Close();
+        Check(panels.Count==0,"widget cleanup");
         if(!args.Contains("--empty"))
         {
+            // Switching a shared period must not change either archive.
+            engine.SiteMode(true);
+            var expected=engine.Current.Totals.All.Web.Total;
+            long totalSites=engine.ReadSites(0,Now+60,false).Items.Sum(x=>x.Total.Total);
+            Check(totalSites>0,"session imported into archive");
+            foreach(int period in new[]{7,0,2,3,4,5,6,9,8,1,7})
+            {
+                vm.Period=period;Go(11);await Ready();
+                var wait=Stopwatch.StartNew();
+                while(siteBusy && wait.ElapsedMilliseconds<8000)await Task.Delay(20);
+                Check(!siteBusy && !SiteStatus.Contains("Ошибка"),"site period read "+period);
+                if(period==7)Check(periodSites.Sum(x=>x.Total.Total)==totalSites,"all sites after switches");
+                Go(2);await Ready();
+                Check(vm.Period==period,"countries period");
+                if(period==7)Check(vm.Total.Total==expected,"traffic after switches");
+            }
+            engine.SiteMode(false);
+            Check(engine.ReadSites(0,Now+60,false).Items.Sum(x=>x.Total.Total)==totalSites,"disabled recording keeps archive");
+            Check(!o.RecordSites && vm.Period==7,"recording independent of filter");
+            var selectedSite=engine.ReadSites(0,Now+60,false).Items.First(x=>x.Name!="").Name;
+            OpenEntity(11,selectedSite);await Ready();
+            var deadline=Stopwatch.StartNew();
+            while(siteBusy && deadline.ElapsedMilliseconds<8000)await Task.Delay(20);
+            Check(activity.Count>0 && activity.Sum(x=>x.Bytes.Total)==periodSites.Single().Total.Total,"site details match aggregate");
+            BackToList();await Ready();
+            log.WriteLine("Unified periods and recording OK");
+            vm.Period=5;
             o.DataCache=true;
             vm.ClearCache();
             Go(6);
@@ -303,9 +340,18 @@ partial class Shell
             analytics=true;Go(4);await Ready();await Task.Delay(200);await Inspect("calendar");
             Check(Descendants<DatePicker>(body).Count()>=2,"comparison dates");
             analytics=false;
+            vm.Period=2;
+            o.Contracts[DateTime.Today]=new Rate("Sample",0,10,20,1,2,false,false);
             Go(8);await Ready();
+            var frozen=Cards.ToArray();
+            int receipt=Cards.FindIndex(x=>x.Item1.StartsWith("Квитанция"));
+            Check(receipt>=0 && Cards[receipt].Item2.EndsWith(Cards[receipt-2].Item2),"receipt agrees");
+            o.Contracts.Clear();
+            File.WriteAllBytes("receipt.png",Render(receipt,true,false));
             File.WriteAllBytes("summary.png",Render(0,false,false));
             Pdf("summary.pdf");
+            Check(Cards.SequenceEqual(frozen) && System.Text.Encoding.ASCII.GetString(File.ReadAllBytes("summary.pdf"))
+                .Contains("/Count "+frozen.Length+" /Kids"),"frozen report");
             log.WriteLine("Table settings, search, preview and PDF OK");
         }
         for(int step=0;step<4;step++){Wizard(step);UpdateLayout();}

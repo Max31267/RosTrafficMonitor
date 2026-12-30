@@ -41,8 +41,37 @@ static class Stats
     public static IEnumerable<Row> Between(this IEnumerable<Row> rows, long start, long end) => rows.Where(r => r.K.T >= start && r.K.T < end);
 }
 
+sealed record Look(bool Light,bool Windows,string Color,int[] Order,int[] Hidden,bool Compact);
 sealed class Options
 {
+    public Dictionary<string,Rate> Profiles {get;set;}=new();
+    public Dictionary<DateTime,Rate> Contracts {get;set;}=new();
+    public int? AccountDay {get;set;}
+    public Dictionary<string,decimal> DailyCaps {get;set;}=new();
+    public List<MiniPanel> Panels {get;set;}=[];
+    public bool WindowsTheme {get;set;}
+    public string Highlight {get;set;}="";
+    public List<int> Blocks {get;set;}=[0,1,2,3,4];
+    public HashSet<int> Hidden {get;set;}=[];
+    public Dictionary<string,Look> Looks {get;set;}=new();
+    public Dictionary<string,string> Groups {get;set;}=new();
+    // Keep the 0.15.0 JSON key. It controls recording, never the active filter.
+    [System.Text.Json.Serialization.JsonPropertyName("MonthlySites")]
+    public bool RecordSites {get;set;}
+    public bool RecordTraffic {get;set;}=true;
+    public int SiteKeep {get;set;}
+    public DateTime? RangeStart {get;set;}
+    public DateTime? RangeEnd {get;set;}
+    public int OpenPeriod {get;set;}=5;
+    public bool Offline {get;set;}
+    CancellationTokenSource network=new();
+    [System.Text.Json.Serialization.JsonIgnore]
+    public CancellationToken OnlineToken => Offline ? new CancellationToken(true) : network.Token;
+    public void SetOffline(bool value)
+    {
+        if(value){Offline=true;network.Cancel();}
+        else {network=new();Offline=false;}
+    }
     public bool AutoUpdate { get; set; } = true;
     public Dictionary<string,TableFilter> Tables { get; set; } = new();
     public bool Compact { get; set; }

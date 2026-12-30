@@ -6,7 +6,7 @@ namespace RTN;
 partial class Shell
 {
     string query = "";
-    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share,double? Peak,double? Average, double Speed, decimal Cost, string Status,int? Score,string Explanation, string Partners);
+    sealed record Entry(int Rank, string Key, string Name, ImageSource? Icon, long Down, long Up, long Total, long Ru, long Foreign, long Unknown, double Share,double? Peak,double? Average, double Speed, decimal Cost, string Status,int? Score,string Explanation, string Partners,string Group);
     readonly Dictionary<string, ImageSource?> icons = new();
     ImageSource? Picture(string key, bool app)
     {
@@ -118,6 +118,7 @@ partial class Shell
         Col(L("Tables307"), "Up", "N0");
         if (apps)
         {
+            if(o.Groups.Keys.Any(k=>k.StartsWith("app:")))Col("Группа","Group");
             if(o.Humor && o.Jokes.Apps) Col(L("Tables311"),"Status");
             if(o.Level==3 && o.Jokes.Apps && o.Jokes.Score) Col("Баллы","Score");
             Col(L("Tables302"), "Foreign", "N0");
@@ -174,7 +175,7 @@ partial class Shell
             var selected = (grid.SelectedItem as Entry)?.Key ?? storedKey;
             storedKey=null;
 
-            var speeds = vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
+            var speeds = vm.PeriodLive.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
             var cost = apps ? vm.PeriodCost() : 0;
             decimal volume = o.Gb(vm.Amount[1]);
             long seconds=vm.S.Active(vm.Begin,vm.Until);
@@ -201,10 +202,10 @@ partial class Shell
                     var line=Lexicon.CountryStatus(g.Key,v,vm.Total.Total);
                     dossier=new Dossier(line,null,line);
                 }
-                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, dossier.Status,dossier.Score,dossier.Explanation, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)));
+                return new Entry(0, g.Key, apps ? AppName(g.Key) : history ? g.Key : Country(g.Key), history ? null : Picture(g.Key, apps), v.Down, v.Up, v.Total, ru, foreign.Total, v.Total - ru - foreign.Total, apps ? Stats.Share(foreign.Total, v.Total) : Stats.Share(v.Total, vm.Total.Total), vm.EntityPeak(g.Key),seconds>0?vm.Scale(v.Total)/seconds:null,vm.Scale(speeds.GetValueOrDefault(g.Key)), volume == 0 ? 0 : cost * o.Gb(foreign) / volume, dossier.Status,dossier.Score,dossier.Explanation, string.Join(", ", g.GroupBy(r => r.K.Country).OrderByDescending(c => c.SumV().Total).Take(3).Select(c => c.Key)),apps?o.Groups.GetValueOrDefault("app:"+g.Key,""):"");
             });
             items=items.Where(x=>filter.Match(x.Down,x.Up,x.Speed,x.Key!=""&&x.Key!="??",x.Foreign)
-                && (exact!=null ? x.Key==exact : (x.Name+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)));
+                && (exact!=null ? x.Key==exact : (x.Name+" "+x.Group+" "+x.Key+" "+x.Partners+" "+(o.Humor?x.Status:"")).Contains(search.Text.Trim(),StringComparison.CurrentCultureIgnoreCase)));
             var ranked = (history ? items.OrderByDescending(x => x.Key) : items.OrderByDescending(x => apps ? x.Foreign : x.Total)).Select((x, i) => x with { Rank = i + 1 }).ToArray();
             if(apps && o.Level>=2 && o.Jokes.Apps)
             {

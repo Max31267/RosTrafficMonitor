@@ -9,7 +9,65 @@ sealed class Engine : IDisposable
     public readonly Geo Geo = new();
     public readonly SiteMeter Sites = new();
     public double[] SiteSeries(string name){lock(gate)return Sites.Recent(name,Now);}
-    public void ClearSites() { lock (gate) Sites.Clear(); }
+    public string ArchiveError="";
+    public void ClearSites()
+    {
+        lock(writing)
+        {
+            SiteHistory.Delete();
+            if(options.RecordSites)SiteHistory.Prepare();
+            lock(gate)Sites.Clear();
+            ArchiveError="";
+        }
+    }
+    public void SiteMode(bool record)
+    {
+        lock(writing)
+        {
+            if(record)SiteHistory.Prepare();
+            // Stop routing new observations to disk before flushing the last batch.
+            SiteHistory? final=null;
+            lock(gate)
+            {
+                if(!record)final=Sites.Drain();
+                Sites.Configure(record);
+            }
+            if(final!=null)
+            {
+                try{final.Save();ArchiveError="";}
+                catch
+                {
+                    lock(gate){Sites.Retry(final);Sites.Configure(true);}
+                    ArchiveError="Не удалось сохранить данные. Запись остаётся включённой.";
+                    throw;
+                }
+            }
+            options.RecordSites=record;
+            if(record)SaveSites();
+        }
+    }
+    void SaveSites()
+    {
+        SiteHistory? batch;
+        lock(gate)batch=Sites.Drain();
+        if(batch==null)return;
+        try{batch.Save();ArchiveError="";}
+        catch(Exception ex)
+        {
+            lock(gate)Sites.Retry(batch);
+            ArchiveError="История сайтов · "+ex.GetType().Name;
+        }
+    }
+    public SiteHistory.Result ReadSites(long from,long until,bool sessionOnly,string? detail=null)
+    {
+        lock(writing)
+        {
+            SiteHistory snapshot;
+            lock(gate)snapshot=Sites.Snapshot();
+            // The run identifier, rather than a wall-clock minute, selects a session.
+            return snapshot.Read(sessionOnly?0:from-from%60,until,sessionOnly,detail);
+        }
+    }
     readonly Owners owners = new();
     readonly Options options;
     readonly CancellationTokenSource stop = new();
@@ -43,7 +101,15 @@ sealed class Engine : IDisposable
     {
         options = o;
         Sites.Visible = false;
-        store.Compact(o.Keep);
+        Sites.Configure(false);
+        try
+        {
+            if(o.RecordSites || File.Exists(FileAt("sites.db")))SiteHistory.Prepare();
+            Sites.Configure(o.RecordSites);
+        }
+        catch(Exception ex){ArchiveError="Архив не открыт · "+ex.GetType().Name;}
+        // Preserve the full existing database at upgrade. Expiration runs in daily maintenance.
+
         last = Now;
         session = boundary = store.FreshSession(last);
         book = new(store, last, session);
@@ -87,7 +153,7 @@ sealed class Engine : IDisposable
                     try { owners.Refresh(); OwnerError = ""; }
                     catch (Exception ex) { OwnerError = "IP Helper · " + ex.GetType().Name; }
                 }
-                if (options.AutoGeo && Now >= update && geoUpdate.IsCompleted)
+                if (!options.Offline && options.AutoGeo && Now >= update && geoUpdate.IsCompleted)
                 {
                     update = Now + 3600;
                     if (!Geo.Date.StartsWith(DateTime.UtcNow.ToString("yyyy-MM")))
@@ -103,7 +169,7 @@ sealed class Engine : IDisposable
 
     async Task UpdateGeo()
     {
-        try { await Geo.Install(); }
+        try { await Geo.Install(online:options.OnlineToken); }
         catch (OperationCanceledException) when (stop.IsCancellationRequested) { }
         catch (Exception ex) { Geo.Error = "GeoIP · " + ex.GetType().Name; }
     }
@@ -118,7 +184,7 @@ sealed class Engine : IDisposable
             {
                 if (f.Generation != Net.Generation) continue;
                 Key k = new(Math.Max(session, f.Time - f.Time % 60), cc, name);
-                second[k] = second.GetValueOrDefault(k) + v;
+                if(options.RecordTraffic)second[k] = second.GetValueOrDefault(k) + v;
                 try { Sites.Add(f, v, cc == "LAN"); }
                 catch (Exception ex) { Error = "Sites · " + ex.GetType().Name; }
             }
@@ -207,7 +273,7 @@ sealed class Engine : IDisposable
             }
             if (pos != 0) revision++;
             spare.Clear();
-            if (Net.Active && !Net.Paused && now - last is > 0 and <= 2)
+            if (options.RecordTraffic && Net.Active && !Net.Paused && now - last is > 0 and <= 2)
             {
                 for (long t = last; t < now; t++)
                 {
@@ -217,7 +283,7 @@ sealed class Engine : IDisposable
                     streak++;
                 }
             }
-            else if (!Net.Active || Net.Paused || now - last > 2) streak = 0;
+            else if (!options.RecordTraffic || !Net.Active || Net.Paused || now - last > 2) streak = 0;
             book.Rewards.Tick(live,book.Today(now),streak,bytes[0].Total+bytes[1].Total+bytes[2].Total>0,elapsed);
             last = now;
             var foreign = bytes[1];
@@ -249,6 +315,7 @@ sealed class Engine : IDisposable
     {
         lock (writing)
         {
+            SaveSites();
             Dictionary<long, long[]> p;
             Dictionary<Key, Volume> b;
             Dictionary<long, long> m;
@@ -297,6 +364,7 @@ sealed class Engine : IDisposable
             {
                 Flush();
                 store.Compact(options.Keep);
+                SiteHistory.Expire(options.SiteKeep,DateTime.Today);
                 var next = new CounterBook(store, Now, session, Current.Totals.BeforeSession);
                 next.Rewards.Carry(book.Rewards);
                 timeline.Refresh(store, next.Coverage);
@@ -306,18 +374,18 @@ sealed class Engine : IDisposable
             }
     }
 
-    public void Reset()
+    public void Reset(bool clearSites=true)
     {
         lock (writing)
             lock (accounting)
             {
+                if(clearSites)ClearSites();
                 store.Reset();
                 CacheGeneration++;
                 var next = new CounterBook(store, Now, Now);
                 lock (gate)
                 {
                     Net.ResetGeneration();
-                    Sites.Clear();
                     second.Clear();
                     spare.Clear();
                     session = boundary = last = Now;

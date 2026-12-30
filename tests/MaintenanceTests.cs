@@ -101,7 +101,7 @@ static class MaintenanceTests
             vm.Period = 7;
             check(SpinWait.SpinUntil(() => { vm.Update(); return !vm.Loading && vm.Total.Total == 550; }, TimeSpan.FromSeconds(8)),
                 "cancel old view / keep selected period");
-            check(AchievementService.Goals(vm, opt).Select(x => x.Id).SequenceEqual(Enumerable.Range(0, 66)), "stable achievement IDs");
+            check(AchievementService.Goals(vm, opt).Select(x => x.Id).SequenceEqual(Enumerable.Range(0, 67)), "stable achievement IDs");
             vm.Release();
             int gen = engine.Net.Generation;
             engine.Reset();

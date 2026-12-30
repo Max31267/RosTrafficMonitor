@@ -38,11 +38,12 @@ static class RewardsTests
             return AchievementService.Goals(vm, opt);
         }
         var goals = Read();
-        test(goals.Count == 66 && goals.Select(x => x.Id).SequenceEqual(Enumerable.Range(0, 66)), "66 unique ordered IDs");
-        test(goals.Skip(35).GroupBy(g => g.Rarity).Select(g => g.Count()).SequenceEqual(new[] { 6, 6, 6, 5, 5, 3 }), "rarity counts");
+        test(goals.Count == 67 && goals.Select(x => x.Id).SequenceEqual(Enumerable.Range(0, 67)), "67 unique ordered IDs");
+        test(goals.Skip(35).GroupBy(g => g.Rarity).Select(g => g.Count()).SequenceEqual(new[] { 6, 6, 6, 6, 5, 3 }), "rarity counts");
         test(goals[35].Value == 0 && goals[37].Value == 0, "direction is significant");
         track.Add(new(new(t, "UA", "a"), new(0, 1)));
         track.Add(new(new(t, "BY", "a"), new(0, 1000000000)));
+        track.Add(In("IM")); test(Read()[66].Value==1,"Isle of Man incoming");
         track.Add(In("GL")); track.Add(In("VA")); track.Add(In("AQ"));
         foreach (var code in Regions.UN) track.Add(In(code, 100_000_000_000));
         var day = new DayTotals(new(500000000, 0), new(500000000, 0), default, default);

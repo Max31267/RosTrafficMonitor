@@ -10,9 +10,11 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public Volume Total, Rate;
     public decimal Used, Cost, Remaining, Percent, Average, Current, Forecast;
     public DateTime Start, End;
-    public int Period = 2;
-    public DateTime From = DateTime.Today.AddDays(-6), To = DateTime.Today;
+    public int Period = o.OpenPeriod is >=0 and <=9 ? o.OpenPeriod : 5;
+    public DateTime From = o.RangeStart??DateTime.Today.AddDays(-6), To = o.RangeEnd??DateTime.Today;
     public long Begin, Until;
+    public bool IncludesNow=>Begin<=S.Time && S.Time<Until;
+    public Row[] PeriodLive=>IncludesNow?S.Live:[];
     string status = "";
     public string Status { get => status; private set => SetProperty(ref status, value); }
 
@@ -52,9 +54,10 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
         Cost = o.Charge(Used);
         Remaining = Math.Max(0, o.Free - Used);
         Percent = 100 * Used / Math.Max(.001m, o.Limit);
-        Average = S.Totals.Covered < 60 ? -1 : o.Gb(S.Totals.Week) / S.Totals.Covered;
+        Average = S.Totals.Covered < 60 ? -1 : o.Gb(S.Totals.Week) / 604800;
         Current = o.Gb(Speed[1]);
-        Forecast = Used + Math.Max(0, Average) * (Unix(End) - S.Time);
+        // Seven calendar days already include the user's usual idle hours.
+        Forecast = Used + Math.Max(0,Average) * Math.Max(0,Unix(End)-S.Time);
     }
 
     public decimal PeriodCost() => Billing.Cost(o, S, Begin, Until, Amount[1]);
@@ -81,7 +84,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             _ => (Unix(new DateTime(today.Year, 1, 1)), S.Time + 1)
         };
         var state = n.Paused ? L("Dashboard55") : !Network.Installed ? L("Dashboard56") : n.Active ? L("Dashboard57") + n.Status : L("Dashboard58");
-        Status = string.Join("    /    ", new[] { state, engine.Geo.Date == "—" ? L("Dashboard59") : "DB-IP  " + engine.Geo.Date, n.Fault, engine.Geo.Error, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
+        Status = string.Join("    /    ", new[] { state, o.RecordTraffic?"":"Общая запись выключена", engine.Geo.Date == "—" ? L("Dashboard59") : "DB-IP  " + engine.Geo.Date, n.Fault, engine.Geo.Error, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
         if (page is 5 or 7 or 9 or 10 or 11)
         {
             Release();
@@ -112,8 +115,14 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
         Loading = data == null;
         if(data==null)
         {
-            if(page==6 && Period==2 && cached==null){
+            if(page==6 && Period is 2 or 5 && cached==null){
                 var value=S.Totals.Today;
+                if(Period==5)
+                    foreach(var (day,totals) in S.Totals.Past.Reverse())
+                    {
+                        if(day<month)break;
+                        for(int i=0;i<4;i++)value=value.Add(i,totals[i]);
+                    }
                 Web=value.Rows(Begin)[..3];
                 for(int i=0;i<4;i++)Amount[i]=value[i];
                 Total=value.Web;

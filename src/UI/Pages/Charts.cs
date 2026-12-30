@@ -87,89 +87,116 @@ partial class Shell
     {
         if(!Network.Installed) Add(Driver());
         if(o.Level==3) Add(BureauStrip());
-        var tariff=Stack(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
-            Live(()=>L("Charts23",vm.Used,o.Limit),26,Ink,true),
-            Bar(()=>(double)vm.Percent,colors[1]),
-            Live(()=>o.AllPaid ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
-            Text(Debt,16,Ink,true),CostDisplay(),
-            Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),13,Muted),
-            Text(L("Charts32"),12,Muted));
-        tariff.VerticalAlignment=VerticalAlignment.Center;
-        var peak=Metric(L("Peak"),0xe9d9,()=>(vm.Period==1 && vm.S.Session>vm.Begin ? "≈ " : "")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),Tone(3));
-        var volume=Metric(L("Charts21"),0xe774,()=>vm.Size(vm.Total.Total),Accent);
-        var down=Metric(L("Received"),0xe896,()=>vm.Size(vm.Total.Down),Accent);
-        var up=Metric(L("Sent"),0xe898,()=>vm.Size(vm.Total.Up),Tone(1));
-        Add(new Reflow(0,2,[Split(volume,down),Split(up,peak)],900));
-        var upper=Pair(SpeedGraph(),Pane(tariff,true),1.85,940);
-        body.MinimumForWidth=width=>width<940?752:376;
-        Fill(upper,376,960);
-        var prefs=PreferencesFor("overview");
-        var lines=new List<Grid>();
-        Grid Breakdown(int i)
+        foreach(var block in o.Blocks)
         {
-            var row=new Grid();
-            foreach(double part in new[]{2.1,1.05,1.05,1.1,.85})
-                row.ColumnDefinitions.Add(new(){Width=new(part,GridUnitType.Star)});
-            void Cell(int col,TextBlock text)
+            if(o.Hidden.Contains(block))continue;
+            switch(block)
             {
-                if(col!=0)text.TextAlignment=TextAlignment.Right;
-                Grid.SetColumn(text,col);row.Children.Add(text);
-            }
-            if(i<0){
-                string[] titles=["Transfer","Received","Sent","All","Share"];
-                for(int c=0;c<5;c++)Cell(c,Text(L(titles[c]),13,Muted,true));
-            }else{
-                var label=Text("●  "+vm.Categories[i],14,Tone(i),true);
-                label.ToolTip=Neutral[i];
-                Cell(0,label);
-                Cell(1,Live(()=>vm.Size(vm.Amount[i].Down),14));
-                Cell(2,Live(()=>vm.Size(vm.Amount[i].Up),14));
-                Cell(3,Live(()=>vm.Size(vm.Amount[i].Total),14,Ink,true));
-                Cell(4,Live(()=>i==3?"—":Pct(Stats.Share(vm.Amount[i].Total,vm.Total.Total)),14,Muted));
-            }
-            lines.Add(row);row.Margin=new(0,4,0,4);
-            return row;
-        }
-        var ring=Ring(()=>vm.Web,146);
-        ring.Width=158;
-        var share=Stack(Text(L("ShareAbroad"),14,Muted),
-            Live(()=>Pct(Stats.Share(vm.Amount[1].Total,vm.Total.Total)),26,Tone(1),true),
-            Text(L("Charts54"),14,Muted),
-            Live(()=>Pct(vm.Web.Index()),22,Ink,true));
-        var summary=Row(ring,share);
-        var rows=Stack(Breakdown(-1),Divider(),Breakdown(0),Breakdown(1),Breakdown(2),Breakdown(3));
-        rows.VerticalAlignment=VerticalAlignment.Center;
-        var breakdown=Pair(summary,rows,.48,1080);
-        var fields=new List<(string,string,Action<bool>)>();
-        foreach(var (id,col) in new[]{("Received",1),("Sent",2),("All",3),("Share",4)})
-            fields.Add((id,L(id),visible=>{
-                foreach(var line in lines){
-                    line.ColumnDefinitions[col].Width=visible?new GridLength(col==4?.85:col==3?1.1:1.05,GridUnitType.Star):new GridLength(0);
-                    line.Children[col].Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+                case 0:
+                {
+                    var peak=Metric(L("Peak"),0xe9d9,()=>(vm.Period==1 && vm.S.Session>vm.Begin ? "≈ " : "")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until)),Tone(3));
+                    var volume=Metric(L("Charts21"),0xe774,()=>vm.Size(vm.Total.Total),Accent);
+                    var down=Metric(L("Received"),0xe896,()=>vm.Size(vm.Total.Down),Accent);
+                    var up=Metric(L("Sent"),0xe898,()=>vm.Size(vm.Total.Up),Tone(1));
+                    Add(new Reflow(0,2,[Split(volume,down),Split(up,peak)],900));
+                    break;
                 }
-            }));
-        var empty=Text(L("NoMatches"),14,Muted);
-        rows.Children.Add(empty);
-        void FilterRows(){
-            int count=0;
-            for(int i=0;i<4;i++){
-                var v=vm.Amount[i];
-                bool show=prefs.Match(v.Down,v.Up,vm.Speed[i].Total,i!=2,i==1?v.Total:0);
-                if(show) count++;
-                lines[i+1].Visibility=show?Visibility.Visible:Visibility.Collapsed;
+                case 1:
+                {
+                    var tariff=Stack(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
+                        Live(()=>L("Charts23",vm.Used,o.Limit),26,Ink,true),
+                        Bar(()=>(double)vm.Percent,colors[1]),
+                        Live(()=>o.AllPaid ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
+                        Text(Debt,16,Ink,true),CostDisplay(),
+                        Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),13,Muted),
+                        Text(L("Charts32"),12,Muted));
+                    tariff.VerticalAlignment=VerticalAlignment.Center;
+                    var upper=Pair(SpeedGraph(),Pane(tariff,true),1.85,940);
+                    body.MinimumForWidth=width=>width<940?752:376;
+                    Fill(upper,376,960);
+                    break;
+                }
+                case 2:
+                {
+                    var prefs=PreferencesFor("overview");
+                    var lines=new List<Grid>();
+                    Grid Breakdown(int i)
+                    {
+                        var row=new Grid();
+                        foreach(double part in new[]{2.1,1.05,1.05,1.1,.85})
+                            row.ColumnDefinitions.Add(new(){Width=new(part,GridUnitType.Star)});
+                        void Cell(int col,TextBlock text)
+                        {
+                            if(col!=0)text.TextAlignment=TextAlignment.Right;
+                            Grid.SetColumn(text,col);row.Children.Add(text);
+                        }
+                        if(i<0){
+                            string[] titles=["Transfer","Received","Sent","All","Share"];
+                            for(int c=0;c<5;c++)Cell(c,Text(L(titles[c]),13,Muted,true));
+                        }else{
+                            var label=Text("●  "+vm.Categories[i],14,Tone(i),true);
+                            label.ToolTip=Neutral[i];
+                            Cell(0,label);
+                            Cell(1,Live(()=>vm.Size(vm.Amount[i].Down),14));
+                            Cell(2,Live(()=>vm.Size(vm.Amount[i].Up),14));
+                            Cell(3,Live(()=>vm.Size(vm.Amount[i].Total),14,Ink,true));
+                            Cell(4,Live(()=>i==3?"—":Pct(Stats.Share(vm.Amount[i].Total,vm.Total.Total)),14,Muted));
+                        }
+                        lines.Add(row);row.Margin=new(0,4,0,4);
+                        return row;
+                    }
+                    var ring=Ring(()=>vm.Web,146);
+                    ring.Width=158;
+                    var share=Stack(Text(L("ShareAbroad"),14,Muted),
+                        Live(()=>Pct(Stats.Share(vm.Amount[1].Total,vm.Total.Total)),26,Tone(1),true),
+                        Text(L("Charts54"),14,Muted),
+                        Live(()=>Pct(vm.Web.Index()),22,Ink,true));
+                    var summary=Row(ring,share);
+                    var rows=Stack(Breakdown(-1),Divider(),Breakdown(0),Breakdown(1),Breakdown(2),Breakdown(3));
+                    rows.VerticalAlignment=VerticalAlignment.Center;
+                    var breakdown=Pair(summary,rows,.48,1080);
+                    var fields=new List<(string,string,Action<bool>)>();
+                    foreach(var (id,col) in new[]{("Received",1),("Sent",2),("All",3),("Share",4)})
+                        fields.Add((id,L(id),visible=>{
+                            foreach(var line in lines){
+                                line.ColumnDefinitions[col].Width=visible?new GridLength(col==4?.85:col==3?1.1:1.05,GridUnitType.Star):new GridLength(0);
+                                line.Children[col].Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+                            }
+                        }));
+                    var empty=Text(L("NoMatches"),14,Muted);
+                    rows.Children.Add(empty);
+                    void FilterRows(){
+                        int count=0;
+                        for(int i=0;i<4;i++){
+                            var v=vm.Amount[i];
+                            bool show=prefs.Match(v.Down,v.Up,vm.Speed[i].Total,i!=2,i==1?v.Total:0);
+                            if(show) count++;
+                            lines[i+1].Visibility=show?Visibility.Visible:Visibility.Collapsed;
+                        }
+                        empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
+                    }
+                    updates.Add(FilterRows);
+                    Add(Card(breakdown,Filters("overview",fields,FilterRows)));
+                    break;
+                }
+                case 3:
+                {
+                    Add(Tiles(370,3,Leaders(2),Leaders(1),Leaders(11)));
+                    break;
+                }
+                case 4:
+                {
+                    var details=Stack();
+                    for(int i=0;i<4;i++){
+                        int j=i;
+                        details.Children.Add(Stack(Text(vm.Categories[j],15,Tone(j),true),
+                            Live(()=>vm.Both(vm.Speed[j])+"     "+L("Charts29")+vm.SpeedText(vm.Amount[j].Total/Math.Max(1,vm.S.Active(vm.Begin,vm.Until)))+L("Charts30")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until,j)),14,Muted)));
+                    }
+                    Add(new Expander{Header=L("Other"),Content=details,Margin=M(6)});
+                    break;
+                }
             }
-            empty.Visibility=count==0?Visibility.Visible:Visibility.Collapsed;
         }
-        updates.Add(FilterRows);
-        Add(Card(breakdown,Filters("overview",fields,FilterRows)));
-        Add(Tiles(370,3,Leaders(2),Leaders(1),Leaders(11)));
-        var details=Stack();
-        for(int i=0;i<4;i++){
-            int j=i;
-            details.Children.Add(Stack(Text(vm.Categories[j],15,Tone(j),true),
-                Live(()=>vm.Both(vm.Speed[j])+"     "+L("Charts29")+vm.SpeedText(vm.Amount[j].Total/Math.Max(1,vm.S.Active(vm.Begin,vm.Until)))+L("Charts30")+vm.SpeedText(vm.S.Peak(vm.Begin,vm.Until,j)),14,Muted)));
-        }
-        Add(new Expander{Header=L("Other"),Content=details,Margin=M(6)});
     }
 
     TextBlock CostDisplay()
@@ -221,8 +248,9 @@ partial class Shell
                 if(o.AllPaid)return "";
                 decimal day=vm.Remaining*86400/Math.Max(1,Unix(vm.End)-vm.S.Time);
                 return L("Charts47",day,day*8000/o.Video/60,o.Video);
-            }),Text(L("Charts48"),12,Muted));
+            }),Live(()=>$"Покрытие за 7 дней {vm.S.Totals.Covered/604800m:P1} · прогноз по календарному темпу, пропуски могут занизить оценку",12,Muted));
         Add(Pair(Card(totals),forecast,.8),Tariff());
+        Accounts();
     }
 
     void IndexPage()

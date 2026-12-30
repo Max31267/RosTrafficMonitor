@@ -6,7 +6,7 @@ static class ReleaseUpdates
 {
     const string Repo = "Max31267/RosTrafficMonitor";
     const string Installer = "RosTrafficMonitor-Setup.exe";
-    static readonly System.Net.Http.HttpClient Http = new() { Timeout = TimeSpan.FromMinutes(10) };
+    static readonly System.Net.Http.HttpClient Http = new(new RequestLog("Обновления")) { Timeout = TimeSpan.FromMinutes(10) };
     static ReleaseUpdates() => Http.DefaultRequestHeaders.UserAgent.ParseAdd("RosTrafficMonitor");
     internal enum Choice { Install, Skip, Never }
     internal static bool Confirm(Options options, Choice choice)
@@ -55,12 +55,14 @@ static class ReleaseUpdates
 
     public static async Task Check(Options options, Action quit, bool manual = false, bool tray = false)
     {
+        if(options.Offline){Status="Автономный режим";return;}
+        var cancel=options.OnlineToken;
         if (busy || (!manual && !options.AutoUpdate)) return;
         busy = true;
         try
         {
             Status = L("UpdateChecking");
-            using var json = JsonDocument.Parse(await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30"));
+            using var json = JsonDocument.Parse(await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30",cancel));
             var release = Latest(json.RootElement, Preview);
             string tag = release.GetProperty("tag_name").GetString() ?? "";
             if (!Version.TryParse(tag.TrimStart('v'), out var version) || tag != "v" + version)
@@ -83,11 +85,11 @@ static class ReleaseUpdates
 
             string path = Path.Combine(folder, Installer);
             string url = $"https://github.com/{Repo}/releases/download/{tag}/{Installer}";
-            using (var response = await Http.GetAsync(url))
+            using (var response = await Http.GetAsync(url,cancel))
             {
                 response.EnsureSuccessStatusCode();
                 using var output = File.Create(path);
-                await response.Content.CopyToAsync(output);
+                await response.Content.CopyToAsync(output,cancel);
             }
             string hash = await Task.Run(() =>
             {
@@ -96,6 +98,7 @@ static class ReleaseUpdates
             });
             if (!hash.Equals(digest[7..], StringComparison.OrdinalIgnoreCase))
                 throw new IOException(L("UpdateInvalid"));
+            cancel.ThrowIfCancellationRequested();
             var start = new ProcessStartInfo(path) { UseShellExecute = false };
             start.ArgumentList.Add("/SILENT");
             start.ArgumentList.Add("/NORESTART");
@@ -108,6 +111,7 @@ static class ReleaseUpdates
             using var process = Process.Start(start) ?? throw new IOException(L("UpdateInvalid"));
             quit();
         }
+        catch(OperationCanceledException) when(cancel.IsCancellationRequested){Status="Автономный режим";}
         catch (Exception e)
         {
             Status = L("UpdateError", e.Message);

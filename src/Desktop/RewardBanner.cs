@@ -72,7 +72,7 @@ sealed class RewardBanner : Forms.Form
     public static void Enqueue(string title, int level, Options o, bool test = false)
     {
         if (!test && (o.Quiet || DesktopStatus.Full())) return;
-        if (pending.Count < 66) pending.Enqueue((title, level, o, test));
+        if (pending.Count < 67) pending.Enqueue((title, level, o, test));
         Next();
     }
     static void Next()

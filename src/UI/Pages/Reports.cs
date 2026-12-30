@@ -5,6 +5,9 @@ namespace RTN;
 partial class Shell
 {
     int slide;
+    List<(string,string)>? reportCards;
+    string reportDates="";
+    List<(string,string)> Cards=>reportCards??=Slides();
     List<(string, string)> Slides()
     {
         var data = vm.Web;
@@ -13,12 +16,45 @@ partial class Shell
         var to = vm.Until;
         var previous=vm.Previous;
         var peak = vm.S.Peak(from, to);
-        return[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (L("Reports171"), vm.PeriodCost().ToString("N4") + " ₽"), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
+        reportDates=(from==0?L("Charts38"):Local(from).ToString("d"))+"   —   "+Local(to-1).ToString("d");
+        List<(string,string)> cards=[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (L("Reports171"), vm.PeriodCost().ToString("N4") + " ₽"), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
+        var first=from==0?vm.S.Totals.Past.FirstOrDefault().Key:Local(from).Date;
+        var last=Local(to-1).Date;
+        if(first==default)first=last;
+        if(vm.Period is 0 or 1)
+            cards.Add(("Лицевой счёт","Выберите полные дни"));
+        else if(o.Contracts.Count==0)
+            cards.Add(("Лицевой счёт","Тариф ещё не назначен"));
+        else
+        {
+            var allocation=new Dictionary<DateTime,(decimal PerGb,bool Incoming)>();
+            var b=Economy.Calculate(o,vm.S,first,last,perDay:allocation);
+            cards.Add(("По тарифам"+(b.Partial?" • неполный период":""),$"{b.Sum:N2} ₽"));
+            cards.Add(("Бесплатно / платно, ГБ",$"{b.Usage-b.Paid:N3} / {b.Paid:N3}"));
+            cards.Add((o.Level>0?"Квитанция • к воображаемой оплате":"Квитанция • модель",$"{b.Units:N3} ГБ   ·   {b.Sum:N2} ₽"));
+            decimal Contribution(Row row)
+            {
+                var daily=allocation.GetValueOrDefault(row.At.Date);
+                return daily.PerGb*(daily.Incoming?row.V.Down:row.V.Total)/1e9m;
+            }
+            foreach(var g in data.Where(r=>r.Cat==1).GroupBy(r=>r.K.App)
+                .Select(g=>(app:g.Key,cost:g.Sum(Contribution))).Where(x=>x.cost>0)
+                .OrderByDescending(x=>x.cost).Take(3))
+                cards.Add(("Оценка по доле за каждый день",AppName(g.app)+$"   ≈ {g.cost:N2} ₽"));
+        }
+        var record=data.GroupBy(r=>r.At.Date).OrderByDescending(g=>g.SumV().Total).FirstOrDefault();
+        if(record!=null)cards.Add(($"Рекорд периода • {record.Key:d}",vm.Size(record.SumV().Total)));
+        if(o.Level>0 && vm.Total.Total>0)
+            cards.Add(("Заключение ведомства",(o.Level,vm.Amount[1].Total>vm.Amount[0].Total) switch {
+                (3,true)=>"Паспорт у пакетов изъять!",(3,false)=>"Граница на замке. Ключ у нас.",
+                (2,true)=>"Импорт обошёл план",(2,false)=>"Пакеты остались дома",
+                (_,true)=>"Зарубежный уклон",_=>"Домашний уклон"}));
+        return cards;
     }
 
     Grid Poster(int i, int w, int h)
     {
-        var slideData = Slides()[i];
+        var slideData = Cards[i];
         var bg=B("#13191C");
         var g = new Grid
         {
@@ -44,9 +80,9 @@ partial class Shell
         var fit=new Viewbox{Child=figure,Height=156,MaxWidth=w-225,StretchDirection=StretchDirection.DownOnly,
             HorizontalAlignment=HorizontalAlignment.Left,Margin=new Thickness(6,0,6,12)};
         var s=Stack(new Image{Source=Brand(),Width=96,Height=96,HorizontalAlignment=HorizontalAlignment.Left,Margin=new(0,0,0,36)},
-            Text(L("Reports173") + (i + 1).ToString("00") + "    •    14",32,Brushes.White,true),
-            Text((vm.Begin == 0 ? L("Charts38") : Local(vm.Begin).ToString("d")) + "   —   " + Local(vm.Until - 1).ToString("d"),30,Brushes.LightGray),
-            Text("\n"+slideData.Item1,52,Brushes.White),fit,Text(L("Reports174"),24,Brushes.White));
+            Text(L("Reports173") + (i + 1).ToString("00") + "    •    "+Cards.Count,32,Brushes.White,true),
+            Text(reportDates,30,Brushes.LightGray),
+            Text("\n"+slideData.Item1,38,Brushes.White),fit,Text(L("Reports174"),24,Brushes.White));
         s.Margin = new Thickness(80,40,120,40);
         s.VerticalAlignment = VerticalAlignment.Center;
         g.Children.Add(s);
@@ -87,8 +123,8 @@ partial class Shell
 
         Write("%PDF-1.4\n");
         Obj("<< /Type /Catalog /Pages 2 0 R >>");
-        Obj("<< /Type /Pages /Count 14 /Kids [" + string.Join(" ", Enumerable.Range(0, 14).Select(i => $"{3 + 3 * i} 0 R")) + "] >>");
-        for (int i = 0; i < 14; i++)
+        Obj("<< /Type /Pages /Count " + Cards.Count + " /Kids [" + string.Join(" ", Enumerable.Range(0, Cards.Count).Select(i => $"{3 + 3 * i} 0 R")) + "] >>");
+        for (int i = 0; i < Cards.Count; i++)
         {
             int id = 3 + i * 3;
             Obj($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 960 540] /Resources << /XObject << /Img {id + 2} 0 R >> >> /Contents {id + 1} 0 R >>");
@@ -125,11 +161,13 @@ partial class Shell
                 File.WriteAllBytes(dlg.FileName, Render(slide, vertical, false));
         }
 
+        reportCards=Slides();
+        slide=Math.Min(slide,Cards.Count-1);
         var view=new Viewbox{Child=Poster(slide,1920,1080),Stretch=Stretch.Uniform};
         var counter=Text("",14,Accent,true);
         var list=Stack();
         var buttons=new List<Button>();
-        var slides=Slides();
+        var slides=Cards;
         void SelectSlide(int target)
         {
             slide=(target+slides.Count)%slides.Count;
@@ -154,7 +192,24 @@ partial class Shell
             list.Children.Add(b);
         }
         SelectSlide(slide);
+        void Full()
+        {
+            var screen=new Window{WindowStyle=WindowStyle.None,WindowState=WindowState.Maximized,Background=Brushes.Black,Owner=this};
+            var image=new Viewbox{Child=Poster(slide,1920,1080)};
+            screen.Content=image;
+            screen.KeyDown+=(_,e)=>{
+                if(e.Key==System.Windows.Input.Key.Escape){screen.Close();return;}
+                int direction=e.Key switch {System.Windows.Input.Key.Left=>-1,System.Windows.Input.Key.Right=>1,_=>0};
+                SelectSlide(slide+direction);
+                image.Child=Poster(slide,1920,1080);
+            };
+            screen.MouseLeftButtonDown+=(_,_)=>screen.Close();
+            screen.ShowDialog();
+        }
         var actions=Line(Btn("‹ "+L("Preferences147"),()=>SelectSlide(slide-1)),counter,Btn(L("Reports175")+" ›",()=>SelectSlide(slide+1),true));
+        actions.Children.Add(Btn("На весь экран · ← → Esc",Full));
+        Add(Line(Btn("День",()=>PeriodReport(2)),Btn("7 дней",()=>PeriodReport(4)),Btn("Месяц",()=>PeriodReport(5)),Btn("Год",()=>PeriodReport(9)),Btn("Обновить",()=>Go(8))));
+        void PeriodReport(int p){vm.Period=p;slide=0;Go(8);}
         var gallery=Pane(Bottom(actions,view,Line(Btn("PNG 1080×1920",()=>Save(false,true)),Btn("PNG 1920×1080",()=>Save(false,false)),Btn(L("Reports176"),()=>Save(true,false)))));
         var chooser=Pane(Bottom(Text(L("ReportSlides"),17,Ink,true),new ScrollViewer{Content=list,VerticalScrollBarVisibility=ScrollBarVisibility.Auto}));
         body.MinimumForWidth=w=>w<930?820:460;
