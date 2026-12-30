@@ -6,8 +6,11 @@ partial class Shell
     PageState CurrentPage=>states[page];
     List<Action> updates=>CurrentPage.Updates;
 
+    string[] PeriodLabels=>[L("Charts35"), L("Shell290"), L("Charts36"), L("Shell291"), L("Shell292"), L("Shell293"), L("Shell294"), L("Charts38"), L("Shell295"), L("Shell296")];
+
     void ReleasePage()
     {
+        ForgetSites();
         CurrentPage.Release();
         statusLine=null;
         engine.Sites.Visible=false;
@@ -20,7 +23,7 @@ partial class Shell
     {
         var nav=Stack();
         var labels=new List<FrameworkElement>();
-        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.15.0",11,Muted,true));
+        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.15.1",11,Muted,true));
         labels.Add(caption);
         var brand=new Image{Source=Brand(),Width=34,Height=34,Margin=M(4)};
         var logo=Btn("",()=>{o.RailIcons=!o.RailIcons; o.Save(); Go(index);});
@@ -91,9 +94,9 @@ partial class Shell
         var heading=Ends(title,tools);
         var header=Stack(heading);
         header.Margin=new(4,2,4,12);
-        if (index is 0 or 1 or 2 or 3 or 4 or 6 or 8)
+        if (index is 0 or 1 or 2 or 3 or 4 or 6 or 8 or 11)
         {
-            var filter = Line(Pick([L("Charts35"), L("Shell290"), L("Charts36"), L("Shell291"), L("Shell292"), L("Shell293"), L("Shell294"), L("Charts38"), L("Shell295"), L("Shell296")], vm.Period, i =>
+            var filter = Line(Pick(PeriodLabels, vm.Period, i =>
             {
                 vm.Period = i;
                 Go(page);
@@ -127,7 +130,7 @@ partial class Shell
             if(vm.Period==8) header.Children.Add(filter);
             else tools.Children.Add(filter);
         }
-        else if(index==11) tools.Children.Add(Btn(SitePeriod+"  ⚙",()=>{settingsTab=6;Go(10);}));
+
         return header;
     }
 

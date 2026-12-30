@@ -28,7 +28,7 @@ partial class Shell
         {
             if(!sites && version==vm.Version)return;
             version=vm.Version;
-            var top=sites?engine.Sites.Items.Where(s=>s.Name.Length!=0).Select(s=>(Key:s.Name,Bytes:s.Total.Total)).OrderByDescending(x=>x.Bytes).Take(5).ToArray()
+            var top=sites?periodSites.Where(s=>s.Name.Length!=0).Select(s=>(Key:s.Name,Bytes:s.Total.Total)).OrderByDescending(x=>x.Bytes).Take(5).ToArray()
                 :vm.Web.Where(r=>apps||r.Cat!=2).GroupBy(r=>apps?r.K.App:r.K.Country)
                     .Select(g=>(Key:g.Key,Bytes:g.SumV().Total)).OrderByDescending(x=>x.Bytes).Take(5).ToArray();
             for(int i=0;i<5;i++)
@@ -37,7 +37,7 @@ partial class Shell
                 list.Children[i+1].Visibility=has||i==0?Visibility.Visible:Visibility.Collapsed;
                 stripes[i].Visibility=has?Visibility.Visible:Visibility.Collapsed;
                 var key=has?top[i].Key:"";
-                names[i].Text=has?(sites?key:apps?AppName(key):Country(key)):L(vm.Loading?"WaitingForData":"Charts28");
+                names[i].Text=has?(sites?key:apps?AppName(key):Country(key)):L(vm.Loading || sites && siteBusy?"WaitingForData":"Charts28");
                 names[i].ToolTip=names[i].Text;
                 sizes[i].Text=has?vm.Size(top[i].Bytes):"";
                 if(has)

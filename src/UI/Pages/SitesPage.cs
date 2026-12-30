@@ -34,10 +34,10 @@ partial class Shell
         var summary=Text("",16,Accent,true);
         void Refresh()
         {
-            var data=engine.Sites.Items;
+            var data=periodSites;
             long total=data.Sum(x=>x.Total.Total);
             long known=data.Where(x=>x.Name!="").Sum(x=>x.Total.Total);
-            summary.Text=SitePeriod+"  ·  "+vm.Size(total)+"   /   Распознано "+Pct(Stats.Share(known,total))+"  "+engine.ArchiveError;
+            summary.Text=SitePeriod+SiteStatus+"  ·  "+vm.Size(total)+"   /   Распознано "+Pct(Stats.Share(known,total))+"  "+engine.ArchiveError;
             var sorting=grid.Items.SortDescriptions.ToArray();
             var scroll=VisualTreeHelper.GetChildrenCount(grid)>0?FindScroll(grid):null;
             double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;
@@ -50,8 +50,8 @@ partial class Shell
                     Down=vm.Size(x.Total.Down),DownSort=x.Total.Down,
                     Up=vm.Size(x.Total.Up),UpSort=x.Total.Up,
                     Total=vm.Size(x.Total.Total),TotalSort=x.Total.Total,
-                    Peak=vm.SpeedText(x.Peak),PeakSort=x.Peak,Average=vm.SpeedText(x.Average),AverageSort=x.Average,
-                    Rate=vm.SpeedText(x.Speed.Total),RateSort=x.Speed.Total
+                    Peak=vm.SpeedText(x.Peak),PeakSort=x.Peak,Average=x.Average<0?"—":vm.SpeedText(x.Average),AverageSort=x.Average,
+                    Rate=vm.IncludesNow?vm.SpeedText(x.Speed.Total):"—",RateSort=x.Speed.Total
                 }).Where(x=>(x.Title+" "+x.Category+" "+x.Provider).Contains(search.Text.Trim(),StringComparison.OrdinalIgnoreCase)).ToArray();
             foreach(var order in sorting)grid.Items.SortDescriptions.Add(order);
             scroll?.ScrollToVerticalOffset(offset);
@@ -65,7 +65,7 @@ partial class Shell
         var providers=Text("",14,Muted);
         void Summarize()
         {
-            providers.Text=string.Join("    ·    ",engine.Sites.Items.Where(x=>x.Cdn!="").GroupBy(x=>x.Cdn)
+            providers.Text=string.Join("    ·    ",periodSites.Where(x=>x.Cdn!="").GroupBy(x=>x.Cdn)
                 .OrderByDescending(g=>g.Sum(x=>x.Total.Total)).Take(8).Select(g=>g.Key+"  "+vm.Size(g.Sum(x=>x.Total.Total))));
         }
         var cdn=new Expander{Header="Провайдеры CDN · по сервисам",Content=providers};
@@ -73,7 +73,7 @@ partial class Shell
         updates.Add(()=>{if(cdn.IsExpanded)Summarize();});
         Add(cdn);
         var help=new Expander{Header=L("SiteFilter"),Content=Stack(Text(L("SiteExplanation"),13,Muted),Text(SitePrivacy,13,Muted)),Margin=M(5)};
-        Add(Ends(Line(Glyph(0xe721,Muted),search,summary),Btn(L("SiteClear"),()=>{if(ConfirmSiteClear()){engine.ClearSites();Refresh();}})),
+        Add(Ends(Line(Glyph(0xe721,Muted),search,summary),Btn("Очистить все сайты",()=>{if(ConfirmSiteClear()){engine.ClearSites();Go(11);}})),
             Text("Двойной щелчок по строке открывает аналитику сервиса",13,Muted),GridFilters(grid,"sites",Refresh,search));
         Fill(WithEmptyState(grid),200);
         Add(help);

@@ -173,9 +173,8 @@ partial class Shell
             _ => Appearance(true)});
         if(step==0)panel.Children.Add(Flag("Автономный режим · без запросов GitHub и DB-IP",o.Offline,o.SetOffline));
         if(step==3)
-            panel.Children.Add(Flag("Хранить историю сайтов локально до конца месяца",o.MonthlySites,v=>{
-                if(!v && !ConfirmSiteClear()){Wizard(3);return;}
-                engine.SiteMode(v);vm.Period=o.OpenPeriod=v?5:0;
+            panel.Children.Add(Flag("Хранить историю сайтов локально",o.RecordSites,v=>{
+                engine.SiteMode(v);
             }));
         var buttons = Line();
         if (step > 0)
@@ -254,7 +253,7 @@ partial class Shell
                 if(on) k.SetValue("RosTrafficMonitor","\\\""+Environment.ProcessPath+"\\\" --tray");
                 else k.DeleteValue("RosTrafficMonitor",false);
             }),
-            Field(L("Preferences151"),o.Keep,s=>o.Keep=(int)Number(s,0,36500)),
+            Btn("Сроки хранения и конфиденциальность",()=>{settingsTab=6;Go(10);}),
             Line(backup,recovery),Line(Btn(L("Preferences152"),()=>Export(false)),Btn(L("Preferences153"),()=>Export(true))));
         var clear=Btn(L("Preferences154"),()=>{
             if(MessageBox.Show(L("Preferences155"),L("Preferences156"),MessageBoxButton.YesNo)==MessageBoxResult.Yes)

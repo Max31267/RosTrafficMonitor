@@ -10,9 +10,11 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
     public Volume Total, Rate;
     public decimal Used, Cost, Remaining, Percent, Average, Current, Forecast;
     public DateTime Start, End;
-    public int Period = o.OpenPeriod is 0 or 2 or 5 ? o.OpenPeriod : 5;
-    public DateTime From = DateTime.Today.AddDays(-6), To = DateTime.Today;
+    public int Period = o.OpenPeriod is >=0 and <=9 ? o.OpenPeriod : 5;
+    public DateTime From = o.RangeStart??DateTime.Today.AddDays(-6), To = o.RangeEnd??DateTime.Today;
     public long Begin, Until;
+    public bool IncludesNow=>Begin<=S.Time && S.Time<Until;
+    public Row[] PeriodLive=>IncludesNow?S.Live:[];
     string status = "";
     public string Status { get => status; private set => SetProperty(ref status, value); }
 
@@ -82,7 +84,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             _ => (Unix(new DateTime(today.Year, 1, 1)), S.Time + 1)
         };
         var state = n.Paused ? L("Dashboard55") : !Network.Installed ? L("Dashboard56") : n.Active ? L("Dashboard57") + n.Status : L("Dashboard58");
-        Status = string.Join("    /    ", new[] { state, engine.Geo.Date == "—" ? L("Dashboard59") : "DB-IP  " + engine.Geo.Date, n.Fault, engine.Geo.Error, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
+        Status = string.Join("    /    ", new[] { state, o.RecordTraffic?"":"Общая запись выключена", engine.Geo.Date == "—" ? L("Dashboard59") : "DB-IP  " + engine.Geo.Date, n.Fault, engine.Geo.Error, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
         if (page is 5 or 7 or 9 or 10 or 11)
         {
             Release();

@@ -166,39 +166,30 @@ static class Hostnames
 sealed class SiteMeter
 {
     internal SiteHistory? Archive;
-    long nextMonth;
-    public void Configure(bool monthly,long now)
+    public void Configure(bool save)
     {
-        Clear();
-        Archive=null;
-        if(!monthly)return;
-        var archive=new SiteHistory();
-        archive.Load(this,now);
-        Archive=archive;
-        nextMonth=Unix(Local(archive.Start).AddMonths(1));
-    }
-    internal void Restore(string name,Volume total,long peak,string cdns,double seconds)
-    {
-        counts[name]=(total,default,new(cdns.Split(',',StringSplitOptions.RemoveEmptyEntries)));
-        maxima[name]=peak;
-        observed=seconds;
-    }
-    void Rollover(long time)
-    {
-        if(Archive==null || time<nextMonth)return;
-        Clear();
-        Archive=new SiteHistory{Start=SiteHistory.Month(time)};
-        nextMonth=Unix(Local(Archive.Start).AddMonths(1));
+        Archive??=new SiteHistory(Guid.NewGuid().ToString("N"),save);
+        Archive.Recording=save;
     }
     internal SiteHistory? Drain()
     {
-        var old=Archive;
-        if(old!=null)Archive=new SiteHistory{Start=old.Start,Seconds=observed};
+        if(Archive is not {Recording:true} old)return null;
+        Archive=new SiteHistory(old.Run,true);
         return old;
+    }
+    internal SiteHistory Snapshot()
+    {
+        var source=Archive!;
+        var copy=new SiteHistory(source.Run,false);
+        foreach(var pair in source.Pending)copy.Pending.Add(pair.Key,pair.Value);
+        foreach(var pair in source.Coverage)copy.Coverage.Add(pair.Key,pair.Value);
+        return copy;
     }
     internal void Retry(SiteHistory old)
     {
-        if(Archive==null || Archive.Start!=old.Start)return;
+        if(Archive==null || Archive.Run!=old.Run)return;
+        foreach(var (time,value) in old.Coverage)
+            Archive.Coverage[time]=Archive.Coverage.GetValueOrDefault(time)+value;
         foreach(var (key,s) in old.Pending)
         {
             if(!Archive.Pending.TryGetValue(key,out var later))Archive.Pending[key]=s;
@@ -206,6 +197,7 @@ sealed class SiteMeter
                 Bytes=s.Bytes+later.Bytes,Peak=Math.Max(s.Peak,later.Peak)};
         }
     }
+    readonly Dictionary<string,(long minute,bool partial)> latest=new();
     readonly Dictionary<Flow,(Site site,long until)> flows=new();
     readonly Dictionary<IPAddress,Answer> dns=new();
     readonly Dictionary<string,(Volume total,Volume live,HashSet<string> providers)> counts=new();
@@ -215,8 +207,6 @@ sealed class SiteMeter
     public volatile Item[] Items=[];
     public void Add(Frame f,Volume bytes,bool local)
     {
-        Rollover(f.Time);
-        if(Archive!=null && f.Time<Archive.Start)return;
         var key=f.Socket;
         if(f.Info?.Answers is {} answers)
         {
@@ -256,6 +246,7 @@ sealed class SiteMeter
         if(name!=""&&!string.IsNullOrEmpty(site.Cdn))row.providers.Add(site.Cdn);
         counts[name]=(row.total+bytes,row.live+bytes,row.providers);
         Archive?.Add(f.Time,name,bytes,name==""?"":site.Cdn);
+        if(Archive!=null)latest[name]=(f.Time-f.Time%60,!Archive.Recording);
         changed.Add(name);
     }
     readonly HashSet<string> changed = new();
@@ -268,26 +259,37 @@ sealed class SiteMeter
                 if(time>now-60 && time<=now)values[59-(int)(now-time)]=rate;
         return values;
     }
-    long sweep;
+    long sweep,nextFold;
     public volatile bool Visible = true;
     public void Publish(long now,double elapsed = 1,bool active=true)
     {
-        Rollover(now);
+        if(now>=nextFold)
+        {
+            nextFold=now+1800;
+            Archive?.FoldVolatile(now);
+        }
         if (now >= sweep)
         {
             sweep = now + 15;
             foreach(var k in flows.Where(x=>x.Value.until<now).Select(x=>x.Key).ToArray())flows.Remove(k);
             foreach(var k in dns.Where(x=>x.Value.Expiry<=now).Select(x=>x.Key).ToArray())dns.Remove(k);
         }
-        if(active || changed.Count>0)observed+=elapsed;
+        if(active || changed.Count>0)
+        {
+            observed+=elapsed;
+            if(Archive!=null)
+            {
+                long t=now-now%60;
+                Archive.Coverage[t]=Archive.Coverage.GetValueOrDefault(t)+elapsed;
+            }
+        }
         foreach(var key in changed)
         {
             long rate=counts[key].live.PerSecond(elapsed).Total;
             if(Archive!=null)
             {
-                var minute=now-now%60;
-                var k=(key,minute);
-                if(!Archive.Pending.ContainsKey(k))k=(key,minute-60);
+                var last=latest[key];
+                var k=(key,last.minute,last.partial);
                 if(Archive.Pending.TryGetValue(k,out var sample))
                     Archive.Pending[k]=sample with{Peak=Math.Max(rate,sample.Peak)};
             }
@@ -296,7 +298,6 @@ sealed class SiteMeter
             if(samples.Count>=60)samples.Dequeue();
             samples.Enqueue((now,rate));
         }
-        if(Archive!=null)Archive.Seconds=observed;
         Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed),maxima.GetValueOrDefault(x.Key),x.Value.total.PerSecond(observed).Total)).ToArray() : [];
         foreach(var key in changed)
         {
@@ -305,5 +306,5 @@ sealed class SiteMeter
         }
         changed.Clear();
     }
-    public void Clear(){Archive?.Pending.Clear();if(Archive!=null)Archive.Seconds=0;observed=0;series.Clear();maxima.Clear();flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
+    public void Clear(){Archive?.Pending.Clear();Archive?.Coverage.Clear();latest.Clear();observed=0;series.Clear();maxima.Clear();flows.Clear();dns.Clear();counts.Clear();changed.Clear();Items=[];}
 }

@@ -55,23 +55,72 @@ static class AnalyticsTests
             site.Add(new(flow,false,400,now,new("www.pingpong.net")),new(0,400),false);
             site.Publish(now,1);
         }
+        site.Configure(false);
         AddSite(first);
         test(!File.Exists(FileAt("sites.db")),"session has no database");
-        site.Configure(true,first);
-        AddSite(first);
+        using(var old=new SqliteConnection("Data Source="+FileAt("sites.db")+";Pooling=False"))
+        {
+            old.Open();
+            using var seed=old.CreateCommand();
+            seed.CommandText="""
+                CREATE TABLE samples(name TEXT,m INTEGER,f INTEGER,l INTEGER,d INTEGER,u INTEGER,p INTEGER,c TEXT,PRIMARY KEY(name,m)) WITHOUT ROWID;
+                CREATE TABLE duration(month INTEGER PRIMARY KEY,sec REAL);
+                INSERT INTO samples VALUES('old.net',$t,$t,$t,800,33,500,'CDN');
+                INSERT INTO duration VALUES($t,10);
+                """;
+            seed.Parameters.AddWithValue("$t",first-first%60-86400);
+            seed.ExecuteNonQuery();
+        }
+        SiteHistory.Prepare();
+        SiteHistory.Prepare();
+        site.Configure(true);
         site.Publish(first+1,3);
         site.Drain()!.Save();
+        var migrated=site.Snapshot().Read(0,end+1,false);
+        test(migrated.Items.Single(x=>x.Name=="old.net").Total.Total==833,"legacy month survives schema upgrade");
+        test(migrated.Partial && migrated.Items.Single(x=>x.Name=="pingpong.net").Peak==400,"session promoted with partial label and peak");
         site=new SiteMeter();
-        site.Configure(true,end);
+        site.Configure(true);
         AddSite(end);
         site.Drain()!.Save();
-        test(site.Items.Single().Total.Up==800 && site.Items.Single().Peak==400,"restart preserves calendar month");
-        test(site.Items.Single().Average==160,"monthly site average survives restart");
-        var activity=SiteHistory.Read("pingpong.net",SiteHistory.Month(end));
+        var month=Unix(new DateTime(2028,2,1));
+        var all=site.Snapshot().Read(month,end+1,false);
+        test(all.Items.Single().Total.Up==800 && all.Items.Single().Average==160,"monthly archive across restart");
+        var activity=site.Snapshot().Read(month,end+1,false,"pingpong.net").Activity;
         test(activity.Count==2 && activity.Last().First==first && activity.First().Last==end,"first to last day");
         site.Publish(end+1);
         site.Drain()!.Save();
-        test(site.Items.Length==0 && SiteHistory.Read("pingpong.net",0).Count==0,"month purge");
+        site.Configure(false);
+        AddSite(end+2);
+        var snap=site.Snapshot();
+        var before=File.ReadAllBytes(FileAt("sites.db"));
+        bool consistent=true;
+        for(int i=0;i<5;i++)
+        {
+            consistent&=snap.Read(0,end+3,true).Items.Single().Total.Up==800;
+            consistent&=snap.Read(month,end+1,false).Items.Single().Total.Up==800;
+            consistent&=snap.Read(end+1,end+3,false).Items.Single().Total.Up==400;
+            consistent&=snap.Read(0,end+3,false).Items.Sum(x=>x.Total.Total)==2033;
+        }
+        test(consistent,"five cycles through session, prior month, new month and all time");
+        test(before.SequenceEqual(File.ReadAllBytes(FileAt("sites.db"))),"switching periods does not write sites.db");
+        site.Configure(true);site.Drain()!.Save();
+        site.Configure(false);site.Configure(true);site.Drain()!.Save();
+        test(site.Snapshot().Read(0,end+3,false).Items.Sum(x=>x.Total.Total)==2033,"reenabling never duplicates data");
+        site=new SiteMeter();site.Configure(true);AddSite(end+5);site.Drain()!.Save();
+        test(site.Snapshot().Read(0,end+6,true).Items.Single().Total.Up==400,"restart in same minute");
+        SiteHistory.Expire(0,Local(end).AddYears(1));
+        test(site.Snapshot().Read(0,end+6,false).Items.Sum(x=>x.Total.Total)==2433,"unlimited retention");
+        SiteHistory.Expire(30,Local(end).Date.AddDays(30));
+        test(site.Snapshot().Read(0,end+6,false).Items.Single().Total.Up==1200,"scheduled retention boundary");
+        var memory=new SiteHistory("memory",false);
+        memory.Add(first,"test.net",new(25,1),"");
+        memory.Add(first+600,"test.net",new(50,2),"");
+        memory.FoldVolatile(first+14400);
+        test(memory.Pending.Count==1 && memory.Pending.Values.Single().Bytes.Total==78 &&
+             memory.Pending.Values.Single().First==first && memory.Pending.Values.Single().Last==first+600,"coarsen session without losing bytes");
+        var migratedOptions=JsonSerializer.Deserialize<Options>("""{"MonthlySites":true,"OpenPeriod":0,"Keep":90}""")!;
+        test(migratedOptions.RecordSites && migratedOptions.OpenPeriod==0 && migratedOptions.Keep==90,"legacy settings preserved");
         SiteHistory.Delete();
         var offline=new Options();
         var token=offline.OnlineToken;

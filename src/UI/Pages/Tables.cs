@@ -175,7 +175,7 @@ partial class Shell
             var selected = (grid.SelectedItem as Entry)?.Key ?? storedKey;
             storedKey=null;
 
-            var speeds = vm.S.Live.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
+            var speeds = vm.PeriodLive.Web().GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.SumV().Total);
             var cost = apps ? vm.PeriodCost() : 0;
             decimal volume = o.Gb(vm.Amount[1]);
             long seconds=vm.S.Active(vm.Begin,vm.Until);

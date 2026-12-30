@@ -161,6 +161,7 @@ partial class Shell : Window
         }
         if (visible) vm.Update(page,page==0 && !o.Hidden.Contains(1) && interval==4);
         else vm.RefreshLive();
+        if(visible && engine.Sites.Visible)RefreshSites();
         BackgroundTick();
         if (visible && vm.Loading && statusLine!=null)
             statusLine.Text = vm.Status+"    /    "+(o.Level==3 ? Lexicon.Pick(Lexicon.Lines("loading"),page.ToString()):L("WaitingForData"));
@@ -181,6 +182,7 @@ partial class Shell : Window
         vm.Detail=entity!=null;
         engine.Sites.Visible=index==11 || index==0 && !o.Hidden.Contains(3);
         vm.Update(index,index==0 && !o.Hidden.Contains(1) && interval==4);
+        if(engine.Sites.Visible)RefreshSites();
         waitingForReport=index==8 && vm.Loading;
         var root=new DockPanel{Background=CanvasBrush};
         var left=Navigation(index,root);

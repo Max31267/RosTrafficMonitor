@@ -262,6 +262,33 @@ partial class Shell
         Check(panels.Count==0,"widget cleanup");
         if(!args.Contains("--empty"))
         {
+            // Switching a shared period must not change either archive.
+            engine.SiteMode(true);
+            var expected=engine.Current.Totals.All.Web.Total;
+            long totalSites=engine.ReadSites(0,Now+60,false).Items.Sum(x=>x.Total.Total);
+            Check(totalSites>0,"session imported into archive");
+            foreach(int period in new[]{7,0,2,3,4,5,6,9,8,1,7})
+            {
+                vm.Period=period;Go(11);await Ready();
+                var wait=Stopwatch.StartNew();
+                while(siteBusy && wait.ElapsedMilliseconds<8000)await Task.Delay(20);
+                Check(!siteBusy && !SiteStatus.Contains("Ошибка"),"site period read "+period);
+                if(period==7)Check(periodSites.Sum(x=>x.Total.Total)==totalSites,"all sites after switches");
+                Go(2);await Ready();
+                Check(vm.Period==period,"countries period");
+                if(period==7)Check(vm.Total.Total==expected,"traffic after switches");
+            }
+            engine.SiteMode(false);
+            Check(engine.ReadSites(0,Now+60,false).Items.Sum(x=>x.Total.Total)==totalSites,"disabled recording keeps archive");
+            Check(!o.RecordSites && vm.Period==7,"recording independent of filter");
+            var selectedSite=engine.ReadSites(0,Now+60,false).Items.First(x=>x.Name!="").Name;
+            OpenEntity(11,selectedSite);await Ready();
+            var deadline=Stopwatch.StartNew();
+            while(siteBusy && deadline.ElapsedMilliseconds<8000)await Task.Delay(20);
+            Check(activity.Count>0 && activity.Sum(x=>x.Bytes.Total)==periodSites.Single().Total.Total,"site details match aggregate");
+            BackToList();await Ready();
+            log.WriteLine("Unified periods and recording OK");
+            vm.Period=5;
             o.DataCache=true;
             vm.ClearCache();
             Go(6);

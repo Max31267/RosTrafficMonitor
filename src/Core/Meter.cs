@@ -55,7 +55,13 @@ sealed class Options
     public HashSet<int> Hidden {get;set;}=[];
     public Dictionary<string,Look> Looks {get;set;}=new();
     public Dictionary<string,string> Groups {get;set;}=new();
-    public bool MonthlySites {get;set;}
+    // Keep the 0.15.0 JSON key. It controls recording, never the active filter.
+    [System.Text.Json.Serialization.JsonPropertyName("MonthlySites")]
+    public bool RecordSites {get;set;}
+    public bool RecordTraffic {get;set;}=true;
+    public int SiteKeep {get;set;}
+    public DateTime? RangeStart {get;set;}
+    public DateTime? RangeEnd {get;set;}
     public int OpenPeriod {get;set;}=5;
     public bool Offline {get;set;}
     CancellationTokenSource network=new();

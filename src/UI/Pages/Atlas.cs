@@ -328,7 +328,7 @@ partial class Shell
             Overlay(pinned);
             bool changed = false;
             var data = vm.Web.Where(r => r.Cat < 2).GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
-            var live = vm.S.Live.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
+            var live = vm.PeriodLive.GroupBy(r => r.K.Country).ToDictionary(g => g.Key, g => g.SumV().Select(direction));
             double max = Math.Log(1 + data.Values.DefaultIfEmpty().Max());
             title.Text = L("Atlas1") + data.Count(x => x.Value > 0);
             Point origin = new((o.Lon + 180) * 3, (90 - o.Lat) * 3);
