@@ -111,6 +111,9 @@ sealed class NotificationService
 
         if (o.Alerts)
         {
+            foreach(var (app,cap) in o.DailyCaps)
+                if(cap>0 && vm.S.Totals.DailyApps.GetValueOrDefault(app)/1e9m>=cap)
+                    Once($"app:{Local(vm.S.Time):yyyyMMdd}:{app}",$"{app} • достигнут дневной лимит зарубежного трафика {cap} ГБ");
             foreach (var s in o.Thresholds.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 decimal n = decimal.TryParse(s.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;

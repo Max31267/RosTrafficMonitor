@@ -221,8 +221,9 @@ partial class Shell
                 if(o.AllPaid)return "";
                 decimal day=vm.Remaining*86400/Math.Max(1,Unix(vm.End)-vm.S.Time);
                 return L("Charts47",day,day*8000/o.Video/60,o.Video);
-            }),Text(L("Charts48"),12,Muted));
+            }),Live(()=>$"Покрытие за 7 дней {vm.S.Totals.Covered/604800m:P1} · прогноз по календарному темпу, пропуски могут занизить оценку",12,Muted));
         Add(Pair(Card(totals),forecast,.8),Tariff());
+        Accounts();
     }
 
     void IndexPage()

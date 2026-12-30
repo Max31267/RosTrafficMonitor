@@ -303,9 +303,18 @@ partial class Shell
             analytics=true;Go(4);await Ready();await Task.Delay(200);await Inspect("calendar");
             Check(Descendants<DatePicker>(body).Count()>=2,"comparison dates");
             analytics=false;
+            vm.Period=2;
+            o.Contracts[DateTime.Today]=new Rate("Sample",0,10,20,1,2,false,false);
             Go(8);await Ready();
+            var frozen=Cards.ToArray();
+            int receipt=Cards.FindIndex(x=>x.Item1.StartsWith("Квитанция"));
+            Check(receipt>=0 && Cards[receipt].Item2.EndsWith(Cards[receipt-2].Item2),"receipt agrees");
+            o.Contracts.Clear();
+            File.WriteAllBytes("receipt.png",Render(receipt,true,false));
             File.WriteAllBytes("summary.png",Render(0,false,false));
             Pdf("summary.pdf");
+            Check(Cards.SequenceEqual(frozen) && System.Text.Encoding.ASCII.GetString(File.ReadAllBytes("summary.pdf"))
+                .Contains("/Count "+frozen.Length+" /Kids"),"frozen report");
             log.WriteLine("Table settings, search, preview and PDF OK");
         }
         for(int step=0;step<4;step++){Wizard(step);UpdateLayout();}

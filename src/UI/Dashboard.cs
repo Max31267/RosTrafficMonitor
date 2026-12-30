@@ -52,9 +52,10 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
         Cost = o.Charge(Used);
         Remaining = Math.Max(0, o.Free - Used);
         Percent = 100 * Used / Math.Max(.001m, o.Limit);
-        Average = S.Totals.Covered < 60 ? -1 : o.Gb(S.Totals.Week) / S.Totals.Covered;
+        Average = S.Totals.Covered < 60 ? -1 : o.Gb(S.Totals.Week) / 604800;
         Current = o.Gb(Speed[1]);
-        Forecast = Used + Math.Max(0, Average) * (Unix(End) - S.Time);
+        // Seven calendar days already include the user's usual idle hours.
+        Forecast = Used + Math.Max(0,Average) * Math.Max(0,Unix(End)-S.Time);
     }
 
     public decimal PeriodCost() => Billing.Cost(o, S, Begin, Until, Amount[1]);

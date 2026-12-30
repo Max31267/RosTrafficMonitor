@@ -43,6 +43,10 @@ static class Stats
 
 sealed class Options
 {
+    public Dictionary<string,Rate> Profiles {get;set;}=new();
+    public Dictionary<DateTime,Rate> Contracts {get;set;}=new();
+    public int? AccountDay {get;set;}
+    public Dictionary<string,decimal> DailyCaps {get;set;}=new();
     public bool AutoUpdate { get; set; } = true;
     public Dictionary<string,TableFilter> Tables { get; set; } = new();
     public bool Compact { get; set; }

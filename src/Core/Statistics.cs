@@ -23,6 +23,9 @@ sealed record Totals(DayTotals Today, DayTotals All, Volume Week, long Covered, 
     double BestIndex, bool LowIndex, bool Perfect, int Run,
     KeyValuePair<DateTime, DayTotals>[] Past, Volume BeforeSession)
 {
+    public Dictionary<DateTime,long> PastCoverage {get;init;}=new();
+    public long TodayCoverage {get;init;}
+    public Dictionary<string,long> DailyApps {get;init;}=new();
     public Milestones Milestones {get;init;}=Milestones.Empty;
     public static readonly Totals Empty = new(default, default, default, 0, 0, 0, 0, 0, new(), 0, false, false, 0, [], default);
 }
@@ -38,6 +41,7 @@ sealed class CounterBook
     readonly SortedDictionary<long, Volume> week = new();
     readonly Queue<long> observation = new();
     readonly Dictionary<long, long> coverage;
+    Dictionary<DateTime,long> pastCoverage=new();
     readonly Dictionary<DateTime, long> observedDays = new();
     DayTotals all;
     Volume rolling;
@@ -51,10 +55,23 @@ sealed class CounterBook
     KeyValuePair<DateTime, DayTotals>[] past = [];
     readonly Volume beforeSession;
     readonly DateTime sessionDate;
+    DateTime appDay;
+    readonly Dictionary<string,long> dailyApps=new();
+    Dictionary<string,long> publishedApps=new();
+    static readonly Dictionary<string,long> EmptyApps=new();
+    bool appsDirty;
+    void CountApp(Row row)
+    {
+        if(row.Cat!=1 || row.At.Date<appDay)return;
+        if(row.At.Date!=appDay){dailyApps.Clear();appDay=row.At.Date;}
+        dailyApps[row.K.App]=dailyApps.GetValueOrDefault(row.K.App)+row.V.Total;
+        appsDirty=true;
+    }
     public CounterBook(Store store, long now, long session, Volume? before = null)
     {
         date = Local(now).Date;
         sessionDate = Local(session).Date;
+        foreach(var row in store.Read(Unix(date),slice:Slice.Pairs))CountApp(row);
         coverage = store.Coverage();
         foreach (var (time, seconds) in coverage.OrderBy(x => x.Key))
         {
@@ -79,6 +96,7 @@ sealed class CounterBook
 
     public void Add(Row row, bool live = true)
     {
+        if(live)CountApp(row);
         Rewards.Add(row);
         var at = row.At;
         int cat = row.Cat;
@@ -113,6 +131,7 @@ sealed class CounterBook
 
     void RecalculateCalendar()
     {
+        pastCoverage=new(observedDays);
         past = days.Where(x => x.Key < date && x.Value.Web.Total > 0).OrderBy(x => x.Key).ToArray();
         bestRun = 0;
         bestIndex = 0;
@@ -159,8 +178,13 @@ sealed class CounterBook
             publishedCountries = new(countries);
             countriesDirty = false;
         }
+        if(appsDirty){publishedApps=new(dailyApps);appsDirty=false;}
         return new(days.GetValueOrDefault(date), all, rolling, covered, active, night, apps.Count, onlineDays,
-            publishedCountries, bestIndex, low, perfect, bestRun, past, beforeSession){Milestones=Rewards.Get(date)};
+            publishedCountries, bestIndex, low, perfect, bestRun, past, beforeSession){
+                Milestones=Rewards.Get(date),
+                TodayCoverage=observedDays.GetValueOrDefault(date),
+                PastCoverage=pastCoverage,
+                DailyApps=appDay==date?publishedApps:EmptyApps};
     }
 
     public Dictionary<long, long> Coverage => coverage;

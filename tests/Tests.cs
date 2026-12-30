@@ -15,6 +15,7 @@ static class Tests
 
         try
         {
+            EconomyTests.Run(Test);
             Test(Shell.MapOffset(20, 120, 2, 2000, 1000) == -80, "zoom keeps cursor anchor");
             Test(Shell.MapOffset(-80, 120, .5, 1000, 1000) == 0, "zoom out centers map");
             Test(Shell.MapOffset(900, 0, 1, 1500, 1000) == 250 &&
