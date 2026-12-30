@@ -14,7 +14,7 @@ partial class Shell : Window
 {
     readonly Dashboard vm;
     readonly Options o;
-    readonly Engine engine;
+    readonly ICollector engine;
     readonly DispatcherTimer timer = new()
     {
         Interval = TimeSpan.FromSeconds(1)
@@ -34,12 +34,12 @@ partial class Shell : Window
 
     int page;
     PageBody body = new();
-    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites")];
-    string[] Pages => o.Humor && o.Jokes.Titles ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites")] : NeutralPages;
+    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites"),"Календарь"];
+    string[] Pages => o.Humor && o.Jokes.Titles ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites"),"Календарь"] : NeutralPages;
 
     string Debt => o.Humor ? L("Shell285") : L("Shell286");
 
-    public Shell(Options options, Engine source, bool smoke = false, bool hidden = false, NotificationService? previous = null)
+    public Shell(Options options, ICollector source, bool smoke = false, bool hidden = false, NotificationService? previous = null)
     {
         if (previous != null) notifications = previous;
         Language=System.Windows.Markup.XmlLanguage.GetLanguage(CultureInfo.CurrentUICulture.Name);
@@ -50,6 +50,17 @@ partial class Shell : Window
         o = options;
         engine = source;
         vm = new(engine, o);
+        if(engine is WindowCollector {LastView:{Page:>=0} last})
+        {
+            page=last.Page;vm.Period=last.Period;vm.From=last.From;vm.To=last.To;
+            settingsTab=last.Tab;calendarUnit=last.CalendarUnit;calendarDate=last.CalendarDate;
+            monthShown=CalendarStats.Floor(calendarDate,3);
+            if(page==12)
+            {
+                compareStart=CalendarStats.Next(vm.From,calendarUnit,-1);
+                compareEnd=vm.From.AddDays(-1);
+            }
+        }
         vm.history.Ready=()=>Dispatcher.InvokeAsync(()=>{
             if(!IsVisible || quitting || !vm.Loading || !o.Configured)return;
             Safe(()=>{
@@ -72,7 +83,7 @@ partial class Shell : Window
         SetupTray(smoke);
         if(!hidden) Theme();
         if (!o.Configured) Wizard(0);
-        else if (!hidden) Go(0);
+        else if (!hidden) Go(page);
         timer.Tick += (_, _) => Safe(Pulse);
         timer.Start();
         StateChanged += (_, _) =>
@@ -95,10 +106,12 @@ partial class Shell : Window
         };
         IsVisibleChanged += (_, _) =>
         {
-            if (!IsVisible && o.Configured)
+            if (!IsVisible && o.Configured && !quitting)
             {
                 ReleasePage();
                 Content=null;
+                vm.ClearCache();
+                ReturnIfIdle();
             }
             else if (IsVisible && Content == null && o.Configured)
             {
@@ -153,6 +166,7 @@ partial class Shell : Window
     TextBlock? statusLine;
     void Pulse()
     {
+        if(engine is WindowCollector remote)remote.Poll();
         bool visible=IsVisible && o.Configured;
         if(visible && o.WindowsTheme && Environment.TickCount64>=nextThemeCheck)
         {
@@ -179,8 +193,8 @@ partial class Shell : Window
         if(ready)CurrentPage.Release();
         else ReleasePage();
         page=index;
-        vm.Detail=entity!=null;
-        engine.Sites.Visible=index==11 || index==0 && !o.Hidden.Contains(3);
+        vm.Detail=entity!=null || index==6 && indexUnit==0;
+        engine.Sites.Visible=index is 11 or 12 || index==0 && !o.Hidden.Contains(3);
         vm.Update(index,index==0 && !o.Hidden.Contains(1) && interval==4);
         if(engine.Sites.Visible)RefreshSites();
         waitingForReport=index==8 && vm.Loading;
@@ -189,7 +203,7 @@ partial class Shell : Window
         body=new();
         Add(PageHeader(index));
         if(entity!=null && index==entity.Value.kind)EntityPage();
-        else if(analytics && index==4)HistoryPage();
+        else if(index==12)HistoryPage();
         else switch (page)
         {
             case 0:

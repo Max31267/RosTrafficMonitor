@@ -255,6 +255,8 @@ partial class Shell
             close.ToolTip=L("DetailsClose");
             var list=Stack(Ends(Text(entry.Name,19,Ink,true),close),Text(vm.Size(entry.Total),25,Accent,true),
                 Text("↓ "+vm.Size(entry.Down)+"      ↑ "+vm.Size(entry.Up),14,Muted),Divider());
+            if(!apps && !history && entry.Status.Length>0 && o.Level>0 && o.Jokes.Countries)
+                list.Children.Add(Text(entry.Status,15,Accent,true));
             var groups=rows.GroupBy(x=>x.At.Date).OrderBy(g=>g.Key).ToArray();
             if(groups.Length>1)list.Children.Add(Plot([L("Dashboard64")],[groups.Select(g=>g.SumV().Total/1e6).ToArray()],145,groups.Select(g=>g.Key.ToString("dd.MM")).ToArray()));
             list.Children.Add(Caption(L(apps?"Shell272":"Shell271")));
@@ -270,7 +272,7 @@ partial class Shell
                 var image=new Image{Source=Picture(group.Key,!apps),Width=20,Height=20,Margin=M(5)};
                 list.Children.Add(Ends(Row(image,name),right));
             }
-            if(o.Humor && (apps?o.Jokes.Apps:!history && o.Jokes.Countries))
+            if(o.Humor && apps && o.Jokes.Apps)
                 list.Children.Add(Text("Сатира · "+entry.Explanation,13,Muted));
             if(!history)list.Children.Insert(1,Btn("Подробная аналитика →",()=>OpenEntity(apps?1:2,entry.Key),true));
             info.Children.Add(Card(list));
@@ -283,7 +285,7 @@ partial class Shell
         var export=ExportMenu(grid);
         var tip=Text(L("Tables320")+"  "+L("UnitsHint"),12,Muted);
         tip.ToolTip=apps?L("Tables318") + (o.Humor?L("Tables319"):""):L("ColumnTip");
-        if(history)Add(AnalysisControls());
+
         if(!history)Add(Text("Средняя за время наблюдения. Пик — максимум измеренных секунд с 0.12.0. Прочерк — нет замеров.",12,Muted));
         Add(Ends(tools,export),GridFilters(grid,tableKey,()=>Refresh(true),search));
         Fill(dock,310);

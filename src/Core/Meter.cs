@@ -62,6 +62,7 @@ sealed class Options
     public int SiteKeep {get;set;}
     public DateTime? RangeStart {get;set;}
     public DateTime? RangeEnd {get;set;}
+    public Dictionary<DateTime,long> ArchiveSizes {get;set;}=new();
     public int OpenPeriod {get;set;}=5;
     public bool Offline {get;set;}
     CancellationTokenSource network=new();
@@ -154,5 +155,10 @@ sealed class Options
         return history.Where(r => r.Cat == 1 && r.K.T < until).GroupBy(r => Start(r.At)).Sum(g => Charge(Gb(g.SumV())) - Charge(Gb(g.Where(r => r.K.T < from).SumV())));
     }
 
-    public void Save() => Atomic(FileAt("settings.json"), this);
+    internal Action? Saved;
+    public void Save()
+    {
+        Atomic(FileAt("settings.json"),this);
+        Saved?.Invoke();
+    }
 }

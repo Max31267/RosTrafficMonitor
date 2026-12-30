@@ -68,6 +68,8 @@ static class AchievementService
 
 }
 
+sealed record NotificationProgress(bool First,int Activity,string Partner);
+
 sealed class NotificationService
 {
     (long, long, long, DateTime, KeyValuePair<DateTime, DayTotals>[]?, decimal, decimal, decimal, decimal) lastEval;
@@ -83,6 +85,11 @@ sealed class NotificationService
         state.History.Insert(0, DateTime.Now.ToString("g") + "   ·   Начислено наград по истории: " + added);
         state.History = state.History.Take(200).ToList();
         state.Save();
+    }
+    internal NotificationProgress Progress
+    {
+        get=>new(first,activity,partner);
+        set=>(first,activity,partner)=(value.First,value.Activity,value.Partner);
     }
     bool first = true;
     int activity;

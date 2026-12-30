@@ -260,6 +260,7 @@ sealed class SiteMeter
         return values;
     }
     long sweep,nextFold;
+    internal volatile bool SpeedOnly;
     public volatile bool Visible = true;
     public void Publish(long now,double elapsed = 1,bool active=true)
     {
@@ -298,7 +299,9 @@ sealed class SiteMeter
             if(samples.Count>=60)samples.Dequeue();
             samples.Enqueue((now,rate));
         }
-        Items=Visible ? counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed),maxima.GetValueOrDefault(x.Key),x.Value.total.PerSecond(observed).Total)).ToArray() : [];
+        Items=!Visible?[]:SpeedOnly
+            ?changed.Select(key=>new Item(key,"",default,counts[key].live.PerSecond(elapsed),0,0)).ToArray()
+            :counts.Select(x=>new Item(x.Key,string.Join(", ",x.Value.providers),x.Value.total,x.Value.live.PerSecond(elapsed),maxima.GetValueOrDefault(x.Key),x.Value.total.PerSecond(observed).Total)).ToArray();
         foreach(var key in changed)
         {
             var row=counts[key];

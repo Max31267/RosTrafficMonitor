@@ -6,6 +6,9 @@ partial class Shell
     List<SiteHistory.Sample> activity=[];
     string SitePeriod=>vm.Period==8?$"{vm.From:d} – {vm.To:d}":PeriodLabels[vm.Period];
     long nextSiteRead;
+    double siteSeconds;
+    CancellationTokenSource? siteCancel;
+    sealed record CachedSites(SiteHistory.Result Data,long Stamp);
     int siteGeneration;
     bool siteBusy;
     string SiteStatus="";
@@ -13,7 +16,9 @@ partial class Shell
 
     void ForgetSites()
     {
+        siteCancel?.Cancel();siteCancel?.Dispose();siteCancel=null;
         siteGeneration++;
+        siteSeconds=0;
         siteRange=null;
         siteBusy=false;
         nextSiteRead=0;
@@ -35,15 +40,36 @@ partial class Shell
             SiteStatus=" · Загрузка…";
         }
         if(siteBusy || Environment.TickCount64<nextSiteRead)return;
+        var cache=vm.history.Cache;
+        var key=("sites",range,engine.CacheGeneration);
+        if(detail==null && nextSiteRead==0 && cache.Lookup<CachedSites>(key) is {} previous)
+        {
+            periodSites=previous.Data.Items;
+            siteSeconds=previous.Data.Seconds;
+            SiteStatus=previous.Data.Partial?" · Есть сеансовые агрегаты":"";
+            if(!vm.IncludesNow || Environment.TickCount64-previous.Stamp<4000)
+            {
+                nextSiteRead=vm.IncludesNow?previous.Stamp+4000:long.MaxValue;
+                return;
+            }
+        }
+        siteCancel?.Dispose();siteCancel=new();
+        var cancel=siteCancel.Token;
         siteBusy=true;
         var generation=siteGeneration;
         bool sessionOnly=vm.Period==0;
         try
         {
-            var result=await Task.Run(()=>engine.ReadSites(begin,end,sessionOnly,detail));
+            var result=await Task.Run(()=>engine.ReadSites(begin,end,sessionOnly,detail,cancel),cancel);
             if(generation!=siteGeneration)return;
             var live=engine.Sites.Items.ToDictionary(x=>x.Name,x=>x.Speed);
             periodSites=vm.IncludesNow?result.Items.Select(x=>x with{Speed=live.GetValueOrDefault(x.Name)}).ToArray():result.Items;
+            siteSeconds=result.Seconds;
+            if(detail==null)
+            {
+                var copy=result with{Items=periodSites};
+                cache.Replace(key,new CachedSites(copy,Environment.TickCount64),512+periodSites.Sum(s=>160L+2L*(s.Name.Length+s.Cdn.Length)));
+            }
             activity=result.Activity;
             SiteStatus=result.Partial?" · Есть сеансовые агрегаты":"";
             nextSiteRead=vm.IncludesNow?Environment.TickCount64+4000:long.MaxValue;

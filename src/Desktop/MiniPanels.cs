@@ -64,7 +64,7 @@ partial class Shell
         }
         w.MouseLeftButtonDown+=(_,_)=>w.DragMove();
         w.MouseRightButtonUp+=(_,_)=>w.Close();
-        w.Closed+=(_,_)=>panels.Remove(w);
+        w.Closed+=(_,_)=>{panels.Remove(w);ReturnIfIdle();};
         panels[w]=Render;
         w.Show();
         var area=(Forms.Screen.AllScreens.FirstOrDefault(x=>x.DeviceName==spec.Device)??Forms.Screen.AllScreens[0]).WorkingArea;

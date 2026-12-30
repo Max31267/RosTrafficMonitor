@@ -68,16 +68,32 @@ partial class Shell
     {
         long SizeOf(string pattern)=>Directory.Exists(Home)?Directory.EnumerateFiles(Home,pattern).Sum(x=>new FileInfo(x).Length):0;
         var sizes=Text("",15,Ink);
-        void Measure()=>sizes.Text=$"Трафик   {vm.Size(SizeOf("traffic.db*"))}     /     Сайты   {vm.Size(SizeOf("sites.db*"))}     /     Геолокация   {vm.Size(SizeOf("country.mmdb"))}     /     Кэш в ОЗУ ≈ {vm.Size(vm.history.Cache.Bytes)}";
+        var estimate=Text("",13,Muted);
+        void Measure()
+        {
+            long traffic=SizeOf("traffic.db*"),sites=SizeOf("sites.db*");
+            sizes.Text=$"Трафик   {vm.Size(traffic)}     /     Сайты   {vm.Size(sites)}     /     Геолокация   {vm.Size(SizeOf("country.mmdb"))}     /     Кэш в ОЗУ ≈ {vm.Size(vm.history.Cache.Bytes)}";
+            // Compare main database files only. WAL is transient and can shrink at checkpoint.
+            long size=SizeOf("traffic.db")+SizeOf("sites.db");
+            var today=DateTime.Today;
+            foreach(var d in o.ArchiveSizes.Keys.Where(d=>d<today.AddDays(-30) || d>today).ToArray())o.ArchiveSizes.Remove(d);
+            o.ArchiveSizes[today]=size;
+            o.Save();
+            var first=o.ArchiveSizes.MinBy(pair=>pair.Key);
+            int days=(today-first.Key).Days;
+            estimate.Text=days==0?"Прогноз роста появится после замера в другой день. Замер при открытии этого раздела.":
+                $"За {days} дн. основные базы без временных журналов изменились на {(size-first.Value)/1048576d:+0.00;-0.00;0} МиБ. Оценка через 30 дней ≈ {vm.Size(Math.Max(0,size+(size-first.Value)*30/days))}.";
+        }
         Measure();
         var own=Stack(Text("Исходящие запросы РТН",18,Ink,true),
             Flag("Полностью автономный режим",o.Offline,v=>{o.SetOffline(v);Go(10);}),
             Text(o.Offline?"Внешние ссылки, проверка версии и загрузка DB-IP отключены. Локальную базу можно импортировать."
                 :"GitHub получает запросы обновлений, DB-IP — запросы базы стран. Обнаруженные адреса сверяются локально.",14,Muted),
             Text("Последние 20 обращений за запуск · размер ответа по заголовку сервера",13,Muted),
-            Live(RequestLog.Summary,13,Ink),Line(Btn("Очистить журнал запросов",RequestLog.Clear)));
+            Live(()=>engine is WindowCollector peer?"Сборщик\n"+peer.Requests+"\nИнтерфейс\n"+RequestLog.Summary():RequestLog.Summary(),13,Ink),
+            Line(Btn("Очистить журнал запросов",()=>{RequestLog.Clear();if(engine is WindowCollector peer)peer.ClearRequests();})));
         if(o.Level>0)own.Children.Add(Text("РосТрафикНадзор не продаёт ваши данные. Мы даже не знаем, кому их продать.",16,Accent,true));
-        Add(PeriodPreferences(),Pair(Card(own),StoragePreferences(),1,930),Card(Text("Локальные данные",18,Ink,true),sizes,
+        Add(PeriodPreferences(),Pair(Card(own),StoragePreferences(),1,930),Card(Text("Локальные данные",18,Ink,true),sizes,estimate,
             Text(Home,13,Muted),Text("Настройки и резервные копии хранятся отдельно. Очистка истории сайтов не удаляет общие счётчики.",13,Muted),
             Line(Btn("Обновить размер",Measure),Btn("Очистить кэш",()=>{vm.ClearCache();Measure();}),
             Btn("Очистить сайты",()=>{if(ConfirmSiteClear()){engine.ClearSites();Measure();}}),

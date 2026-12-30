@@ -30,7 +30,7 @@ partial class Shell
             using (var z = new System.IO.Compression.GZipStream(File.OpenRead("test.zip"), System.IO.Compression.CompressionMode.Decompress))
             using (var f = File.Create(FileAt("test.mmdb")))
                 z.CopyTo(f);
-            await engine.Geo.Install(FileAt("test.mmdb"));
+            await engine.InstallGeo(FileAt("test.mmdb"),default);
         }
 
         await Task.Delay(2500);

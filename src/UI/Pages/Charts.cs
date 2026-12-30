@@ -253,6 +253,8 @@ partial class Shell
         Accounts();
     }
 
+    int indexUnit=-1;
+    readonly Stack<(int period,DateTime from,DateTime to,int unit)> indexTrail=new();
     void IndexPage()
     {
         var dial = new Canvas { Width=360, Height=204, HorizontalAlignment=HorizontalAlignment.Center };
@@ -326,30 +328,56 @@ partial class Shell
             Split(Metric(L("Charts52"),()=>Daily().Min()),Metric(L("Charts53"),()=>Daily().Max())));
         summary.VerticalAlignment=VerticalAlignment.Center;
         var trend=new Grid();
-        var trendTitle=Text(L("Trend"),17,Ink,true);
-        DateTime[] before=[];
-        TrafficPlot? graph=null;
-        long version=-1;
+        string[] units=["Часы","Дни","Недели","Месяцы","Годы"];
+        var trendTitle=Text("",17,Ink,true);
+        var back=Btn("‹ Назад",()=>{
+            if(indexTrail.TryPop(out var previous))
+            {
+                (vm.Period,vm.From,vm.To,indexUnit)=previous;
+                Go(6);
+            }
+        });
+        back.Visibility=indexTrail.Count==0?Visibility.Collapsed:Visibility.Visible;
+        var tools=Line(back,trendTitle,Pick(["Авто",..units],indexUnit+1,i=>{indexUnit=i-1;Go(6);}));
+        long version=-1,minute=-1;
         void Refresh()
         {
-            if(version==vm.Version && !vm.Loading)return;
-            version=vm.Version;
-            bool hourly=vm.Until-vm.Begin<=86401;
-            trendTitle.Text=L(hourly?"TrendHour":"Trend");
-            var periods=vm.Web.GroupBy(r=>hourly?r.At.Date.AddHours(r.At.Hour):r.At.Date).OrderBy(g=>g.Key)
-                .Select(g=>(g.Key,Index:g.Index())).Where(g=>g.Index.HasValue).ToArray();
-            var keys=periods.Select(x=>x.Key).ToArray();
-            double[][] values=[periods.Select(x=>x.Index!.Value).ToArray()];
-            if(keys.SequenceEqual(before)&&graph!=null){graph.Set(values);return;}
-            before=keys;
+            if(!vm.Loading && version>=0 && (version==vm.Version || minute==vm.S.Time/60))return;
+            version=vm.Loading || vm.Web.Length==0?-1:vm.Version;
+            minute=vm.S.Time/60;
             trend.Children.Clear();
-            if(keys.Length==0){graph=null;trend.Children.Add(Text(L(vm.Loading?"WaitingForData":"Charts45"),15,Muted));return;}
-            graph=Plot([L("Charts54")],values,double.NaN,keys.Select(k=>k.ToString(hourly?"HH:mm":"dd.MM")).ToArray());
+            if(vm.Loading || vm.Web.Length==0)
+            {
+                trend.Children.Add(Text(L(vm.Loading?"WaitingForData":"Charts45"),15,Muted));return;
+            }
+            var first=Local(Math.Max(vm.Begin,vm.Web.Min(x=>x.K.T))).Date;
+            var last=Local(Math.Min(vm.Until-1,vm.S.Time)).Date;
+            int unit=indexUnit<0?CalendarStats.Scale(first,last.AddDays(1)):indexUnit;
+            var data=vm.Web.GroupBy(x=>CalendarStats.Floor(x.At,unit))
+                .ToDictionary(g=>g.Key,g=>g.Index()??double.NaN);
+            var dates=new List<DateTime>();
+            for(var d=CalendarStats.Floor(first,unit);d<=last;d=CalendarStats.Next(d,unit))dates.Add(d);
+            string format=unit switch{0=>"dd.MM HH:mm",1=>"ddd dd.MM",2=>"dd.MM.yy",3=>"MMM yyyy",_=>"yyyy"};
+            trendTitle.Text="Индекс · "+units[unit]+" · %";
+            var graph=Plot([L("Charts54")],[dates.Select(d=>data.GetValueOrDefault(d,double.NaN)).ToArray()],
+                double.NaN,dates.Select(d=>d.ToString(format)).ToArray());
+            if(unit>0)
+            {
+                graph.Cursor=System.Windows.Input.Cursors.Hand;
+                graph.SelectPoint=i=>{
+                    indexTrail.Push((vm.Period,vm.From,vm.To,indexUnit));
+                    var start=dates[i];
+                    vm.From=start<first?first:start;
+                    var stop=CalendarStats.Next(start,unit).AddDays(-1);
+                    vm.To=stop>last?last:stop;
+                    vm.Period=8;indexUnit=unit-1;Go(6);
+                };
+            }
             trend.Children.Add(graph);
         }
         Refresh();updates.Add(Refresh);
         Add(Pane(Pair(gauge,summary,.85,805),true));
-        Fill(Pane(Bottom(trendTitle,trend)),260,650);
+        Fill(Pane(Bottom(tools,trend)),260,650);
         Add(Pair(Leaders(2),Leaders(1)));
     }
 }

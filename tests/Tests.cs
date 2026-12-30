@@ -15,6 +15,28 @@ static class Tests
 
         try
         {
+            var queueProbe=new Network();
+            var probeFrame=new Frame(new Flow(IPAddress.Loopback,1,IPAddress.Loopback,2,6),false,777,Now);
+            for(int i=0;i<Network.Capacity+7;i++)queueProbe.Enqueue(probeFrame);
+            Test(queueProbe.Queue.Reader.Count==Network.Capacity && queueProbe.Lost==7 && queueProbe.LostBytes==5439,"bounded queue overflow measured");
+            queueProbe.Stop();
+            var series=new Timeline(new(),new());
+            var stamp=Now-5;
+            series.Record(new(stamp,[new(50,0),default,default,default],default),stamp,[50,0,0,0,50]);
+            var copyLine=new Timeline(new(),new());
+            copyLine.Apply(series.Delta(0,stamp));
+            series.Record(new(stamp+1,[new(80,0),default,default,default],default),stamp,[80,0,0,0,80]);
+            copyLine.Apply(series.Delta(stamp,stamp));
+            Test(copyLine.Recent(stamp).Length==2 && copyLine.Previous(stamp)[4]==80,"incremental graph and first session bucket");
+            var tue=new DateTime(2026,12,29);
+            var monday=CalendarStats.Monday(tue);
+            Test(monday==new DateTime(2026,12,28) && CalendarStats.Next(monday,2).AddDays(-1)==new DateTime(2027,1,3),"Monday through Sunday across year");
+            Test(CalendarStats.Next(new DateTime(2028,2,1),3)==new DateTime(2028,3,1),"leap month");
+            Test(new[]{1,2,28,112,800}.Select(d=>CalendarStats.Scale(tue,tue.AddDays(d))).SequenceEqual(new[]{0,1,2,3,4}),"index scale transitions");
+            Row[] sample=[new(new(Unix(tue),"RU","A"),new(100,0)),new(new(Unix(tue.AddHours(4)),"US","B"),new(900,0))];
+            var summary=CalendarStats.Calculate(sample,default);
+            Test(summary.App=="B" && summary.Country=="US" && summary.Hours[tue.AddHours(4)]==900,"calendar leaders");
+            Test(Math.Abs(sample.Index()!.Value-10)<.001,"weighted index");
             EconomyTests.Run(Test);
             Test(Shell.MapOffset(20, 120, 2, 2000, 1000) == -80, "zoom keeps cursor anchor");
             Test(Shell.MapOffset(-80, 120, .5, 1000, 1000) == 0, "zoom out centers map");

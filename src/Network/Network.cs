@@ -135,7 +135,20 @@ sealed class Network
     public static bool Physical(NetworkInterface n) => Hardware(n) && n.NetworkInterfaceType is NetworkInterfaceType.Ethernet or NetworkInterfaceType.Wireless80211 or NetworkInterfaceType.GigabitEthernet && !System.Text.RegularExpressions.Regex.IsMatch(n.Description + " " + n.Name, "WFP|QoS Packet|Npcap Packet|virtual|miniport|WAN |vEthernet|vpn|wireguard|wintun|TAP-|docker|hyper-v|vmware|WSL|tailscale|tunnel|zerotier|hamachi", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
     public static bool Installed => File.Exists(Path.Combine(Environment.SystemDirectory, "Npcap", "wpcap.dll"));
 
-    public readonly Channel<Frame> Queue = Channel.CreateBounded<Frame>(new BoundedChannelOptions(65536) { SingleReader = true });
+    internal const int Capacity=65536;
+    public readonly Channel<Frame> Queue = Channel.CreateBounded<Frame>(new BoundedChannelOptions(Capacity) {
+        SingleReader=true,FullMode=BoundedChannelFullMode.Wait
+    });
+    public long LostBytes;
+    // Capture callbacks must never wait for capacity. TryWrite reports an exact rejection.
+    internal bool Enqueue(Frame frame)
+    {
+        Interlocked.Add(ref Seen,frame.Size);
+        if(Queue.Writer.TryWrite(frame))return true;
+        Interlocked.Increment(ref Lost);
+        Interlocked.Add(ref LostBytes,frame.Size);
+        return false;
+    }
     readonly Dictionary<string, (LibPcapLiveDevice device, string ips, long baseline)> opened = new();
     public volatile bool Paused, Active;
     public volatile string Status = "", Fault = "";
@@ -208,9 +221,7 @@ sealed class Network
                                 int epoch=Generation;
                                 if (Decoder.Parse(e.Data, link, local, Now, out var frame))
                                 {
-                                    Interlocked.Add(ref Seen, frame.Size);
-                                    if (!Queue.Writer.TryWrite(frame with { Generation=epoch }))
-                                        Interlocked.Increment(ref Lost);
+                                    Enqueue(frame with { Generation=epoch });
                                 }
                             };
                             dev.StartCapture();

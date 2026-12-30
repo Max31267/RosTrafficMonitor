@@ -39,6 +39,7 @@ static class ReleaseUpdates
     }
 
     static bool busy;
+    internal static bool InProgress=>busy;
     // Set to false for stable builds.
     static readonly bool Preview = false;
 
@@ -53,16 +54,18 @@ static class ReleaseUpdates
     }
     public static string Status = L("UpdateReady");
 
-    public static async Task Check(Options options, Action quit, bool manual = false, bool tray = false)
+    public static async Task Check(Options options, Action quit, bool manual = false, bool tray = false,CancellationToken lifetime=default)
     {
         if(options.Offline){Status="Автономный режим";return;}
-        var cancel=options.OnlineToken;
+        using var linked=CancellationTokenSource.CreateLinkedTokenSource(options.OnlineToken,lifetime);
+        var cancel=linked.Token;
         if (busy || (!manual && !options.AutoUpdate)) return;
         busy = true;
         try
         {
             Status = L("UpdateChecking");
             using var json = JsonDocument.Parse(await Http.GetStringAsync("https://api.github.com/repos/" + Repo + "/releases?per_page=30",cancel));
+            cancel.ThrowIfCancellationRequested();
             var release = Latest(json.RootElement, Preview);
             string tag = release.GetProperty("tag_name").GetString() ?? "";
             if (!Version.TryParse(tag.TrimStart('v'), out var version) || tag != "v" + version)
@@ -105,7 +108,7 @@ static class ReleaseUpdates
             if (!File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.dat")))
                 start.ArgumentList.Add("/RTNPortable=1");
             start.ArgumentList.Add("--update");
-            start.ArgumentList.Add(Environment.ProcessId.ToString(CultureInfo.InvariantCulture));
+            start.ArgumentList.Add(CollectorHost.OwnerPid.ToString(CultureInfo.InvariantCulture));
             start.ArgumentList.Add(Environment.ProcessPath!);
             start.ArgumentList.Add(tray ? "--tray" : "--window");
             using var process = Process.Start(start) ?? throw new IOException(L("UpdateInvalid"));

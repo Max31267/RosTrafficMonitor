@@ -2,7 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace RTN;
 
-sealed class Dashboard(Engine engine, Options o) : ObservableObject
+sealed class Dashboard(ICollector engine, Options o) : ObservableObject
 {
     public Snapshot S = Snapshot.Empty;
     public Row[] Web = [], Chart = [];
@@ -84,7 +84,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             _ => (Unix(new DateTime(today.Year, 1, 1)), S.Time + 1)
         };
         var state = n.Paused ? L("Dashboard55") : !Network.Installed ? L("Dashboard56") : n.Active ? L("Dashboard57") + n.Status : L("Dashboard58");
-        Status = string.Join("    /    ", new[] { state, o.RecordTraffic?"":"Общая запись выключена", engine.Geo.Date == "—" ? L("Dashboard59") : "DB-IP  " + engine.Geo.Date, n.Fault, engine.Geo.Error, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
+        Status = string.Join("    /    ", new[] { state, o.RecordTraffic?"":"Общая запись выключена", engine.GeoDate == "—" ? L("Dashboard59") : "DB-IP  " + engine.GeoDate, n.Fault, engine.GeoError, engine.Error, engine.WriteError, engine.OwnerError, history.Error }.Where(x => x != ""));
         if (page is 5 or 7 or 9 or 10 or 11)
         {
             Release();
@@ -107,7 +107,7 @@ sealed class Dashboard(Engine engine, Options o) : ObservableObject
             prior = prior - prior % 60;
             prevEnd = prevEnd - prevEnd % 60;
         }
-        var slice = Detail ? Slice.Hours : page switch { 6 when Until-Begin<=86401 => Slice.Hours, 1 when o.Level==3 && o.Jokes.Apps => Slice.Shifts, 1 or 2 or 6 => Slice.Days, 4 or 8 => Slice.Hours, _ => Slice.Pairs };
+        var slice = Detail ? Slice.Hours : page switch { 6 when Until-Begin<=86401 || S.Totals.Past.Length==0 => Slice.Hours, 1 when o.Level==3 && o.Jokes.Apps => Slice.Shifts, 1 or 2 or 6 => Slice.Days, 4 or 8 or 12 => Slice.Hours, _ => Slice.Pairs };
         long start = Period == 1 ? Begin - Begin % 60 : Begin;
         long chartStart = dayGraph ? S.Time - S.Time % 300 - 86400 : 0;
         var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0,page);

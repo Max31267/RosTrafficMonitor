@@ -5,6 +5,18 @@ static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        if(args.FirstOrDefault()=="--ui-peer")
+        {
+            try{return CollectorHost.Peer(args);}
+            catch(Exception e)
+            {
+                if(args.Contains("--probe"))File.AppendAllText("lifecycle.log",e.ToString());
+                else File.WriteAllText(FileAt("error.log"),e.ToString());
+                return 1;
+            }
+        }
+        if(args.Contains("--lifecycle-test"))return Shell.LifecycleTest(args.Contains("--long"));
+        if(args.Contains("--transition-test"))return Shell.TransitionTest();
         if (args.Contains("--layout-test"))return Shell.LayoutTest(args);
         if (args.Contains("--check"))
             return Check.Run();
@@ -46,7 +58,10 @@ static class Program
             var action = tray
                 ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;
             if (action == TrayAction.Exit){notifications.Office.Flush();return 0;}
-            return RunWindow(o, engine, notifications, smoke, action == TrayAction.Widget, !ColdTray.CheckedAtStartup);
+            if(smoke)return RunWindow(o,engine,notifications,true,false,false);
+            notifications.Office.Flush();
+            if(tray)o.Save();
+            return CollectorHost.Run(o,engine,action,notifications.Progress);
         }
         catch (Exception e)
         {
@@ -59,7 +74,7 @@ static class Program
     }
 
     // Keep WPF off the startup path until the user actually requests a window.
-    static int RunWindow(Options o, Engine engine, NotificationService notifications, bool smoke, bool hidden, bool startup)
+    internal static int RunWindow(Options o, ICollector engine, NotificationService notifications, bool smoke, bool hidden, bool startup,bool probe=false)
     {
         var app = new Application();
         var win = new Shell(o, engine, smoke, hidden, notifications);
@@ -75,7 +90,8 @@ static class Program
         };
         win.Loaded += async (_, _) =>
         {
-            if (smoke)
+            if(probe)await win.ExerciseWindow();
+            else if (smoke)
                 await win.Smoke();
             else if (startup)
             {
@@ -84,11 +100,13 @@ static class Program
             }
 
         };
+        if(probe){win.ShowInTaskbar=false;win.ShowActivated=false;win.WindowStartupLocation=WindowStartupLocation.Manual;win.Left=-26000;}
         if (hidden)
         {
             app.MainWindow = win;
             new System.Windows.Interop.WindowInteropHelper(win).EnsureHandle();
             win.ToggleWidget();
+            if(probe)win.Dispatcher.InvokeAsync(()=>win.ExerciseWidget());
             return app.Run();
         }
         return app.Run(win);

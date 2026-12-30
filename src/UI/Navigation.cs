@@ -2,7 +2,7 @@ namespace RTN;
 
 partial class Shell
 {
-    readonly PageState[] states=Enumerable.Range(0,12).Select(_=>new PageState()).ToArray();
+    readonly PageState[] states=Enumerable.Range(0,13).Select(_=>new PageState()).ToArray();
     PageState CurrentPage=>states[page];
     List<Action> updates=>CurrentPage.Updates;
 
@@ -23,7 +23,7 @@ partial class Shell
     {
         var nav=Stack();
         var labels=new List<FrameworkElement>();
-        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.15.1",11,Muted,true));
+        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.16.0",11,Muted,true));
         labels.Add(caption);
         var brand=new Image{Source=Brand(),Width=34,Height=34,Margin=M(4)};
         var logo=Btn("",()=>{o.RailIcons=!o.RailIcons; o.Save(); Go(index);});
@@ -34,8 +34,8 @@ partial class Shell
         logo.Padding=new(4,4,0,4);
         logo.Margin=new(0,0,0,13);
         nav.Children.Add(logo);
-        int[] symbols=[0xe80f,0xe71d,0xe774,0xe909,0xe81c,0xe9d2,0xe9d9,0xe734,0xe9f9,0xea8f,0xe713,0xe71b];
-        foreach(int id in new[]{0,1,2,11,3,4,5,6,7,8,9,10})
+        int[] symbols=[0xe80f,0xe71d,0xe774,0xe909,0xe81c,0xe9d2,0xe9d9,0xe734,0xe9f9,0xea8f,0xe713,0xe71b,0xe787];
+        foreach(int id in new[]{0,1,2,11,3,12,4,5,6,7,8,9,10})
         {
             if(id is 0 or 4 or 9)
             {
@@ -45,7 +45,7 @@ partial class Shell
                 nav.Children.Add(heading);
             }
             bool selected=id==index;
-            var button=Btn("",()=>{trail.Clear();entity=null;analytics=false;Go(id);});
+            var button=Btn("",()=>{trail.Clear();entity=null;indexTrail.Clear();indexUnit=-1;if(id==12)OpenCalendar(DateTime.Today,2);else Go(id);});
             button.ToolTip=Pages[id];
             button.Margin=new(0,2,0,2);
             button.HorizontalAlignment=HorizontalAlignment.Stretch;
@@ -98,7 +98,7 @@ partial class Shell
         {
             var filter = Line(Pick(PeriodLabels, vm.Period, i =>
             {
-                vm.Period = i;
+                indexTrail.Clear();indexUnit=-1;vm.Period = i;
                 Go(page);
             }));
             if (vm.Period == 8)
@@ -119,7 +119,7 @@ partial class Shell
                 {
                     if (a.SelectedDate <= b.SelectedDate)
                     {
-                        vm.From = a.SelectedDate!.Value;
+                        indexTrail.Clear();indexUnit=-1;vm.From = a.SelectedDate!.Value;
                         vm.To = b.SelectedDate!.Value;
                         Go(page);
                     }

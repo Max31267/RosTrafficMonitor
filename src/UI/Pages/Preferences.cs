@@ -98,12 +98,13 @@ partial class Shell
             {
                 if(path==null && o.Offline){label.Text="Автономный режим. Выберите локальную базу.";return;}
                 var token=path==null?o.OnlineToken:default;
-                await Task.Run(() => engine.Geo.Install(path,token));
+                await Task.Run(() => engine.InstallGeo(path,token));
+                if(engine is WindowCollector remote)remote.Poll();
                 o.AutoGeo = path == null;
                 if (auto != null)
                     auto.IsChecked = o.AutoGeo;
                 o.Save();
-                label.Text = L("Preferences123") + engine.Geo.Date;
+                label.Text = L("Preferences123") + engine.GeoDate;
             }
             catch (Exception e)
             {
@@ -111,7 +112,7 @@ partial class Shell
             }
         }
 
-        return Card(Text(L("Preferences124"), 18, Ink, true), Live(() => "DB-IP Country Lite   ·   " + engine.Geo.Date), Text(L("Preferences125"), 13, Muted), Line(Btn(L("Preferences126"), () => Update(null), true), Btn(L("Preferences127"), () =>
+        return Card(Text(L("Preferences124"), 18, Ink, true), Live(() => "DB-IP Country Lite   ·   " + engine.GeoDate), Text(L("Preferences125"), 13, Muted), Line(Btn(L("Preferences126"), () => Update(null), true), Btn(L("Preferences127"), () =>
         {
             var d = new OpenFileDialog
             {
@@ -230,7 +231,7 @@ partial class Shell
             Flag("Хранить результаты запросов в ОЗУ",o.DataCache,v=>{o.DataCache=v;vm.history.Cache.Configure(o);}),
             Field("Лимит, МиБ (8–1024)",o.CacheMB,s=>{o.CacheMB=(int)Number(s,8,1024);vm.history.Cache.Configure(o);}),
             Live(()=>o.DataCache?$"Занято ≈ {vm.history.Cache.Bytes/1048576d:N2} из {o.CacheMB} МиБ   ·   Запросов: {vm.history.Cache.Count}   ·   Попаданий: {vm.history.Cache.Hits}":"Кэш отключён"),
-            Text("Память расходуется по мере просмотра. Лимит относится только к сохранённым результатам. Сайты не кешируются.",13,Muted),
+            Text("Память расходуется по мере просмотра. Лимит относится только к сохранённым результатам. Сводки сайтов и календаря используют тот же лимит.",13,Muted),
             Btn("Очистить кэш",vm.ClearCache));
         var table=Card(Text(L("TableOptions"),18,Ink,true),Divider(),
             Flag(L("Compact"),o.Compact,v=>o.Compact=v),Flag(L("Flags"),o.Flags,v=>o.Flags=v),
@@ -242,7 +243,7 @@ partial class Shell
             if(MessageBox.Show(this,"РТН закроется. Подтвердите восстановление в следующем окне, затем запустите РТН снова. Продолжить?",Title,MessageBoxButton.YesNo)!=MessageBoxResult.Yes)return;
             var psi=new ProcessStartInfo(Environment.ProcessPath!){UseShellExecute=false};
             psi.ArgumentList.Add("--restore-after");
-            psi.ArgumentList.Add(Environment.ProcessId.ToString());
+            psi.ArgumentList.Add(CollectorHost.OwnerPid.ToString());
             psi.ArgumentList.Add(pick.FileName);
             Process.Start(psi)?.Dispose();
             Quit();
@@ -271,10 +272,12 @@ partial class Shell
         return;
         }
         if(!Network.Installed)Add(Driver());
-        Add(Card(Text(L("Preferences157"), 18), Live(() => L("Preferences158", engine.Net.Queue.Reader.Count, engine.Net.Lost, engine.Net.Dropped)), Live(() => L("Preferences159", vm.Size(engine.Net.Seen), vm.Size(engine.Net.WindowsBytes), vm.Size(Environment.WorkingSet))), Text(L("Preferences160"), 13, Muted), Btn(L("Preferences161"), () => OpenUrl(Home)), Btn(L("Preferences162"), Quit)));
+        Add(Card(Text(L("Preferences157"), 18), Live(() => L("Preferences158", engine.QueueDepth, engine.Net.Lost, engine.Net.Dropped)+$"   ·   Лимит очереди {Network.Capacity:N0}   ·   Не принято {vm.Size(engine.Net.LostBytes)}"), Live(() => L("Preferences159", vm.Size(engine.Net.Seen), vm.Size(engine.Net.WindowsBytes), vm.Size(Environment.WorkingSet))), Text(L("Preferences160"), 13, Muted), Btn(L("Preferences161"), () => OpenUrl(Home)), Btn(L("Preferences162"), Quit)));
         var resources = Text("—");
         var allocations = Text("—");
-        Add(Card(Text(L("ProcessMetrics"),18,Ink,true),resources,allocations,Text(L("SamplingNote"),13,Muted)));
+        Add(Card(Text(L("ProcessMetrics"),18,Ink,true),resources,allocations,
+            Live(()=>engine is WindowCollector peer?$"Сборщик {CollectorHost.OwnerPid} · {peer.WorkingSet/1048576d:N1} МиБ   /   Интерфейс {Environment.ProcessId} · {Environment.WorkingSet/1048576d:N1} МиБ":"Локальный тест",14,Accent),
+            Text(L("SamplingNote"),13,Muted)));
         long start = Stopwatch.GetTimestamp(), previous = GC.GetTotalAllocatedBytes();
         using var current = Process.GetCurrentProcess();
         double cpu = current.TotalProcessorTime.TotalSeconds;
