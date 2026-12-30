@@ -34,8 +34,8 @@ partial class Shell : Window
 
     int page;
     PageBody body = new();
-    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites")];
-    string[] Pages => o.Humor && o.Jokes.Titles ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites")] : NeutralPages;
+    string[] NeutralPages = [L("Shell270"), L("Shell271"), L("Shell272"), L("Shell273"), L("Shell274"), L("Rewards264"), L("Charts54"), L("Shell275"), L("Shell276"), L("Shell277"), L("Shell278"), L("Sites"),"Календарь"];
+    string[] Pages => o.Humor && o.Jokes.Titles ? [L("Shell270"), L("Shell279"), L("Shell280"), L("Shell273"), L("Shell281"), L("Shell282"), L("Rewards202"), L("Shell283"), L("Shell276"), L("Shell277"), L("Shell284"), L("Sites"),"Календарь"] : NeutralPages;
 
     string Debt => o.Humor ? L("Shell285") : L("Shell286");
 
@@ -179,8 +179,8 @@ partial class Shell : Window
         if(ready)CurrentPage.Release();
         else ReleasePage();
         page=index;
-        vm.Detail=entity!=null;
-        engine.Sites.Visible=index==11 || index==0 && !o.Hidden.Contains(3);
+        vm.Detail=entity!=null || index==6 && indexUnit==0;
+        engine.Sites.Visible=index is 11 or 12 || index==0 && !o.Hidden.Contains(3);
         vm.Update(index,index==0 && !o.Hidden.Contains(1) && interval==4);
         if(engine.Sites.Visible)RefreshSites();
         waitingForReport=index==8 && vm.Loading;
@@ -189,7 +189,7 @@ partial class Shell : Window
         body=new();
         Add(PageHeader(index));
         if(entity!=null && index==entity.Value.kind)EntityPage();
-        else if(analytics && index==4)HistoryPage();
+        else if(index==12)HistoryPage();
         else switch (page)
         {
             case 0:

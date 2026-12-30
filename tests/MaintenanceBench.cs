@@ -4,6 +4,11 @@ namespace RTN;
 // loading a range, not total working set or background/UI rendering costs.
 static class MaintenanceBench
 {
+    [DllImport("kernel32.dll")]
+    static extern bool GetProcessIoCounters(IntPtr process,out IoCounters counters);
+    [StructLayout(LayoutKind.Sequential)]
+    struct IoCounters { public ulong Reads,Writes,Other,ReadBytes,WriteBytes,OtherBytes; }
+
     public static int Run()
     {
         using var output = new StreamWriter("benchmark.log") { AutoFlush = true };
@@ -104,6 +109,28 @@ static class MaintenanceBench
         if(vm.Loading || vm.history.Cache.Hits==0 || vm.Total.Total!=expected)
             throw new InvalidDataException("Index warm");
         output.WriteLine($"Index (data only) cold {first:F2} ms, cached {warm:F3} ms, estimated cache {vm.history.Cache.Bytes} bytes");
+        vm.ClearCache();
+        using var proc=Process.GetCurrentProcess();
+        foreach(var label in new[]{"first","repeat"})
+        {
+            vm.Release();
+            proc.Refresh();
+            var cpu=proc.TotalProcessorTime;
+            GetProcessIoCounters(proc.Handle,out var io);
+            var timer=Stopwatch.StartNew();
+            do{vm.Update(12);if(vm.Loading)Thread.Sleep(1);}while(vm.Loading && timer.Elapsed.TotalSeconds<90);
+            if(vm.Loading)throw new TimeoutException("calendar");
+            var cache=vm.history.Cache;
+            var summary=cache.Lookup<CalendarStats.Summary>("summary");
+            if(summary==null){
+                summary=CalendarStats.Calculate(vm.Web,default);
+                cache.Put("summary",summary,1024+64L*summary.Hours.Count);
+            }
+            timer.Stop();proc.Refresh();
+            GetProcessIoCounters(proc.Handle,out var after);
+            if(summary.Hours.Values.Sum()!=expected)throw new InvalidDataException("calendar total");
+            output.WriteLine($"Calendar {label} {timer.Elapsed.TotalMilliseconds:F2} ms CPU {(proc.TotalProcessorTime-cpu).TotalMilliseconds:F2} ms read {after.ReadBytes-io.ReadBytes} B WS {proc.WorkingSet64/1048576d:F1} MiB");
+        }
         vm.ClearCache();o.DataCache=false;
         Measure("Goals", () =>
         {

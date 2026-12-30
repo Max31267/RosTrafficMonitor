@@ -65,9 +65,18 @@ partial class Shell
             double available=grid.ActualWidth-24;
             bool limit=prefs.Fit && available>100;
             applying=true;
-            foreach(var c in cols.OrderBy(c=>Priority(ColumnId(c))).ThenBy(c=>c.DisplayIndex))
+            bool country=page==2 && limit;
+            int Rank(string name)=>country && name is "Status" or "Share" ? 1 : Priority(name);
+            double preferred=cols.Where(c=>!prefs.Hidden.Contains(ColumnId(c))).Sum(c=>
+                prefs.Widths.TryGetValue(ColumnId(c),out var saved)?Math.Max(saved,c.MinWidth):c.MinWidth);
+            bool squeeze=country && preferred>available;
+            foreach(var c in cols.OrderBy(c=>Rank(ColumnId(c))).ThenBy(c=>c.DisplayIndex))
             {
                 string id=ColumnId(c);
+                if(country && squeeze && c.CanUserResize)
+                    c.Width=new DataGridLength(id is "Name" or "Status"?2:1,DataGridLengthUnitType.Star);
+                else if(country && prefs.Widths.TryGetValue(id,out var saved) && double.IsFinite(saved))
+                    c.Width=new DataGridLength(Math.Clamp(saved,c.MinWidth,1600));
                 double width=c.Width.IsAbsolute?Math.Max(c.Width.Value,c.MinWidth):c.MinWidth;
                 bool show=id is "Name" or "TitleSort"
                     || !prefs.Hidden.Contains(id) && (!limit || Priority(id)==0 || available>=width);

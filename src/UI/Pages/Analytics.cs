@@ -4,7 +4,8 @@ partial class Shell
 {
     (int kind, string key)? entity;
     readonly Stack<(int page, (int kind, string key)? item, double scroll)> trail = new();
-    bool analytics;
+    int calendarUnit=2;
+    DateTime calendarDate=DateTime.Today;
     int grain;
     DateTime monthShown = DateTime.Today.AddDays(1 - DateTime.Today.Day);
     DateTime compareStart = DateTime.Today.AddDays(-1), compareEnd = DateTime.Today.AddDays(-1);
@@ -24,13 +25,18 @@ partial class Shell
         CurrentPage.Scroll = back.scroll;
     }
 
-    UIElement AnalysisControls() => Line(Btn("Календарь и сравнение  →", () =>
+    void OpenCalendar(DateTime date,int unit)
     {
-        analytics = true;
-        monthShown = Local(Math.Min(vm.Until - 1, vm.S.Time)).Date;
-        monthShown = monthShown.AddDays(1 - monthShown.Day);
-        Go(4);
-    }, true), Text("Рекорды, активность и пропуски наблюдения", 13, Muted));
+        calendarDate=date.Date;
+        calendarUnit=unit;
+        monthShown=CalendarStats.Floor(date,3);
+        vm.From=CalendarStats.Floor(date,unit);
+        vm.To=CalendarStats.Next(vm.From,unit).AddDays(-1);
+        vm.Period=8;
+        compareStart=CalendarStats.Next(vm.From,unit,-1);
+        compareEnd=vm.From.AddDays(-1);
+        Go(12);
+    }
 
     UIElement Trend(Row[] data, Action refresh)
     {
@@ -134,7 +140,11 @@ partial class Shell
 
     void HistoryPage()
     {
-        Add(Line(Btn("‹  Таблица", () => { analytics = false; Go(4); }), Text("Основной период выбирается вверху", 13, Muted)));
+        Add(Line(Pick(["День","Неделя","Месяц"],calendarUnit-1,i=>OpenCalendar(calendarDate,i+1)),
+            Btn("‹",()=>OpenCalendar(CalendarStats.Next(vm.From,calendarUnit,-1),calendarUnit)),
+            Text($"{vm.From:dd.MM.yyyy} — {vm.To:dd.MM.yyyy}",17,Accent,true),
+            Btn("›",()=>{if(vm.To<DateTime.Today)OpenCalendar(vm.To.AddDays(1),calendarUnit);}),
+            Btn("Показать в истории",()=>Go(4))));
         var calendar = Stack();
         var summary = Stack();
         var trend = Stack();
@@ -150,21 +160,30 @@ partial class Shell
             { MessageBox.Show(this, "Проверьте границы периода"); return; }
             compareStart = a; compareEnd = b; reader.Dispose(); Compare();
         }, true);
-        Add(Pair(Card(Line(Btn("‹", () => Move(-1)), Btn("Сегодня", () => { monthShown = new(DateTime.Today.Year, DateTime.Today.Month, 1); DrawMonth(); }),
-            Btn("›", () => Move(1))), calendar), Stack(summary, Card(Text("Сравнить с периодом", 17, Ink, true), Line(start, end, compare), previous)), 1, 950), trend, heat);
+        Add(Pair(Card(Line(Btn("‹", () => Move(-1)), Btn("Сегодня", () => { OpenCalendar(DateTime.Today,calendarUnit); }),
+            Btn("›", () => Move(1))), calendar), Stack(summary, Card(Text("Сравнить с периодом", 17, Ink, true), Line(start, end, compare,Btn("Предыдущий период",()=>{
+                compareStart=CalendarStats.Next(vm.From,calendarUnit,-1);compareEnd=vm.From.AddDays(-1);
+                start.SelectedDate=compareStart;end.SelectedDate=compareEnd;reader.Dispose();Compare();
+            })), previous)), 1, 950), trend, heat);
         void Move(int step)
         {
             if (monthShown.Year == 1 && step < 0 || monthShown.Year == 9999 && step > 0) return;
             monthShown = monthShown.AddMonths(step); DrawMonth();
         }
+        bool comparing=false;
         void Compare()
         {
             long a = Unix(compareStart), b = Unix(compareEnd.AddDays(1));
             if (!engine.TryWindow(out var window)) return;
             var result = reader.Read(new Request(a, Math.Min(b, window.Cut), Slice.Pairs, 0, 0, 0, 0, 0));
+            comparing=result==null;
             previous.Children.Clear();
             if (result == null) { previous.Children.Add(Text(reader.Error == "" ? L("WaitingForData") : reader.Error)); return; }
             var other = result.Rows.Web().SumV() + window.Rows.Web().Between(a, b).SumV();
+            if((other.Total==0 && vm.S.Active(a,b)==0) || (vm.Total.Total==0 && vm.S.Active(vm.Begin,vm.Until)==0))
+            {
+                previous.Children.Add(Text("Сравнение недоступно · нет наблюдений за один из периодов",14,Muted));return;
+            }
             long delta = vm.Total.Total - other.Total;
             string diff = other.Total > 0 ? ((double)delta / other.Total).ToString("+0.0%;-0.0%;0%") : "—";
             previous.Children.Add(Text($"Сравниваемый объём   {vm.Size(other.Total)}", 15, Ink, true));
@@ -177,74 +196,134 @@ partial class Shell
             calendar.Children.Add(Text(monthShown.ToString("MMMM yyyy"), 19, Ink, true));
             var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 7 };
             foreach (var name in new[] { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" }) grid.Children.Add(Text(name, 13, Muted));
-            for (int i = 0; i < ((int)monthShown.DayOfWeek + 6) % 7; i++) grid.Children.Add(new Border());
-            var dates = vm.S.Totals.Past.ToDictionary(x => x.Key, x => x.Value.Web.Total);
-            dates[Local(vm.S.Time).Date] = vm.S.Totals.Today.Web.Total;
-            long max = dates.Where(x => x.Key.Year == monthShown.Year && x.Key.Month == monthShown.Month).Select(x => x.Value).DefaultIfEmpty().Max();
-            for (int i = 0; i < DateTime.DaysInMonth(monthShown.Year, monthShown.Month); i++)
+            var first=CalendarStats.Monday(monthShown);
+            var limit=CalendarStats.Monday(monthShown.AddMonths(1).AddDays(-1)).AddDays(7);
+            var dates=vm.S.Totals.Past.Where(x=>x.Key>=first && x.Key<limit).ToDictionary(x=>x.Key,x=>x.Value.Web.Total);
+            var today=Local(vm.S.Time).Date;
+            if(today>=first && today<limit)dates[today]=vm.S.Totals.Today.Web.Total;
+            var seen=vm.S.Observed(Unix(first),Unix(limit)).Keys.Select(x=>Local(x).Date).ToHashSet();
+            long max=dates.Values.DefaultIfEmpty().Max();
+            for(var current=first;current<limit;current=current.AddDays(1))
             {
-                var d = monthShown.AddDays(i);
+                var d=current;
                 long n = dates.GetValueOrDefault(d);
-                var b = Btn(d.Day.ToString(), () => { vm.From = vm.To = d; vm.Period = 8; grain = 0; Go(4); });
+                var b = Btn(d.Month==monthShown.Month?d.Day.ToString():d.ToString("dd.MM"), ()=>OpenCalendar(d,calendarUnit));
+                if(d.Month!=monthShown.Month)b.Foreground=Muted;
                 b.Padding = M(2); b.Margin = M(2); b.Height = 42;
                 b.IsEnabled = d <= DateTime.Today;
-                b.ToolTip = d.ToString("d") + "   ·   " + vm.Size(n);
+                b.ToolTip = d.ToString("d") + "   ·   " + (n==0 && !seen.Contains(d)?"Нет наблюдений":vm.Size(n));
                 if (n > 0) { var shade = Accent.Clone(); shade.Opacity = .16 + .72 * Math.Sqrt((double)n / max); b.Background = shade; if (shade.Opacity > .55) b.Foreground = OnAccent; }
-                if (Unix(d) >= vm.Begin && Unix(d) < vm.Until) b.BorderBrush = Accent;
+                if (d>=vm.From && d<=vm.To){b.BorderBrush=Accent;b.BorderThickness=M(2);}
                 grid.Children.Add(b);
             }
             calendar.Children.Add(grid);
-            calendar.Children.Add(Text("Яркость показывает объём за день. Нажмите дату для почасового графика.", 13, Muted));
+            calendar.Children.Add(Text("Яркость — объём за день. Рамка — выбранный период.", 13, Muted));
         }
-        long version = -1;
-        void Draw() { trend.Children.Clear(); trend.Children.Add(Trend(vm.Web, Draw)); }
-        long lastMinute = -1;
-        void Sync()
+        var cancellation=new CancellationTokenSource();
+        CurrentPage.Cleanup.Add(()=>{cancellation.Cancel();cancellation.Dispose();});
+        var token=cancellation.Token;
+        var siteLabel=Text("",14,Ink);
+        long minute=-1;
+        bool busy=false;
+        void Show(CalendarStats.Summary stats,long from,long until,long now)
         {
-            if (vm.Loading) return;
-            Compare();
-            if (version >= 0 && lastMinute == vm.S.Time / 60) return;
-            lastMinute = vm.S.Time / 60;
-            version = vm.Version;
-            long from = vm.Begin == 0 ? vm.S.Totals.Past.Select(x => Unix(x.Key)).DefaultIfEmpty(Unix(DateTime.Today)).Min() : vm.Begin;
-            DrawMonth(); Draw();
-            heat.Children.Clear();
-            var hours = vm.Web.GroupBy(x => (((int)x.At.DayOfWeek + 6) % 7, x.At.Hour)).ToDictionary(g => g.Key, g => g.SumV().Total);
-            var cells = new System.Windows.Controls.Primitives.UniformGrid { Columns = 25, MinWidth = 740 };
-            var names = new[] { "Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс" };
-            cells.Children.Add(new Border());
-            for (int h = 0; h < 24; h++) cells.Children.Add(Text(h.ToString("00"), 11, Muted));
-            long max = hours.Values.DefaultIfEmpty().Max();
-            for (int day = 0; day < 7; day++)
+            long span=Math.Max(0,Math.Min(until,now)-from);
+            var observations=vm.S.Observed(from,until);
+            var covered=observations.Keys.Select(x=>CalendarStats.Floor(Local(x),0)).ToHashSet();
+            var activeDays=covered.Select(x=>x.Date).ToHashSet();
+            long observed=Math.Min(span,observations.Values.Sum());
+            var peak=stats.Hours.DefaultIfEmpty().MaxBy(x=>x.Value);
+            if(siteLabel.Parent is Panel parent)parent.Children.Remove(siteLabel);
+            string app=stats.App==""?"—":AppName(stats.App);
+            string country=stats.Country==""?"—":Country(stats.Country);
+            var card=Stack(Caption("Трафик за период"),Text(observed==0 && vm.Total.Total==0?"Нет наблюдений":vm.Size(vm.Total.Total),26,Accent,true),
+                Text(stats.Hours.Count>0?$"Пик   {peak.Key:dd.MM HH}:00   ·   {vm.Size(peak.Value)}":"Нет зафиксированного трафика"),
+                Text("Приложение   "+app+(stats.App==""?"":" · "+vm.Size(stats.AppBytes))),siteLabel,
+                Text("Страна   "+country+(stats.Country==""?"":" · "+vm.Size(stats.CountryBytes))),
+                Text($"Наблюдение   {TimeSpan.FromSeconds(observed):g}   ·   Пропуски   {TimeSpan.FromSeconds(span-observed):g}",13,Muted),
+                Text($"Распознано по объёму   ·   страны {Pct(Stats.Share(stats.Located,vm.Total.Total))}   ·   приложения {Pct(Stats.Share(vm.Total.Total-stats.Unknown,vm.Total.Total))}",13,Muted));
+            if(o.Level>0 && stats.Hours.Count>0)
+                card.Children.Add(Text(o.Level switch {
+                    1=>$"Самый прожорливый час начался в {peak.Key:HH}:00.",
+                    2 when peak.Key.Hour<6=>$"В {peak.Key:HH}:00 ведомство спало. Канал работал сверхурочно.",
+                    3 when stats.App!=""=>$"{app} вызвано на комиссию. Объяснение «само обновилось» уже подшито к делу.",
+                    _=>$"В {peak.Key:HH}:00 освоено {vm.Size(peak.Value)}. План по освоению канала перевыполнен."
+                },14,Accent));
+            summary.Children.Clear();summary.Children.Add(Pane(card,true));
+            trend.Children.Clear();heat.Children.Clear();
+            int count=calendarUnit==1?24:(vm.To-vm.From).Days+1;
+            var dates=Enumerable.Range(0,count).Select(i=>calendarUnit==1?vm.From.AddHours(i):vm.From.AddDays(i)).ToArray();
+            var sums=stats.Hours.GroupBy(x=>calendarUnit==1?x.Key:x.Key.Date).ToDictionary(g=>g.Key,g=>g.Sum(x=>x.Value));
+            double Value(DateTime d)
             {
-                cells.Children.Add(Text(names[day], 12, Muted));
-                for (int h = 0; h < 24; h++)
-                {
-                    long v = hours.GetValueOrDefault((day, h));
-                    var color = Accent.Clone();
-                    color.Opacity = v == 0 ? .04 : .13 + .87 * Math.Sqrt((double)v / max);
-                    cells.Children.Add(new Border { Background = color, Margin = M(2), Height = 22, CornerRadius = new(4), ToolTip = $"{names[day]} {h:00}:00   ·   {vm.Size(v)}" });
-                }
+                if(sums.TryGetValue(d,out long n))return n/1e6;
+                return (calendarUnit==1?covered.Contains(d):activeDays.Contains(d))?0:double.NaN;
             }
-            heat.Children.Add(Card(Text("Трафик по дням недели и часам", 17, Ink, true),
-                new ScrollViewer { Content = cells, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled }));
-            var gaps = Observation.Gaps(vm.S.Observed(from, vm.Until), from, Math.Min(vm.Until, vm.S.Time));
-            var missing = Stack();
-            foreach (var (a, b) in gaps.TakeLast(25).Reverse())
-                missing.Children.Add(Text($"{Local(a):dd.MM.yyyy HH:mm}  —  {Local(b):dd.MM.yyyy HH:mm}    ·    {TimeSpan.FromSeconds(b - a):g}"));
-            heat.Children.Add(new Expander { Margin = M(8), Header = $"Полностью пропущенные интервалы · {gaps.Count} (последние 25)", Content = missing });
-            var known = vm.Amount[0].Total + vm.Amount[1].Total;
-
-            long span = Math.Max(0, Math.Min(vm.Until, vm.S.Time) - from);
-            long observed = Math.Min(span, vm.S.Active(from, vm.Until));
-            var unknown = vm.Web.Where(r => r.K.App == "").SumV().Total;
-            summary.Children.Clear();
-            summary.Children.Add(Pane(Stack(Caption("Основной период"), Text(vm.Size(vm.Total.Total), 26, Accent, true),
-                Text("Страна определена   " + Pct(vm.Total.Total == 0 ? null : Stats.Share(known, vm.Total.Total))),
-                Text("Приложение определено   " + Pct(vm.Total.Total == 0 ? null : Stats.Share(vm.Total.Total - unknown, vm.Total.Total))),
-                Text("Это доли распознанного объёма. Точность GeoIP неизвестна.", 13, Muted),
-                Text("Наблюдение   " + Pct(span == 0 ? null : Stats.Share(observed, span)) + "   ·   Пропуски ≈ " + TimeSpan.FromSeconds(span - observed).ToString("g"), 14, Ink, true)), true));
+            var plot=Plot(["МБ"],[dates.Select(Value).ToArray()],210,dates.Select(d=>d.ToString(calendarUnit==1?"HH:mm":"ddd dd.MM")).ToArray());
+            if(calendarUnit!=1)plot.SelectPoint=i=>OpenCalendar(dates[i],1);
+            trend.Children.Add(Card(Text(calendarUnit==1?"По часам · МБ":"По дням · МБ   /   Нажмите точку для детализации",17,Ink,true),plot,
+                Text("Разрыв — нет наблюдений. Ноль — наблюдение без трафика.",13,Muted)));
+            if(calendarUnit!=1)
+            {
+                var cells=new System.Windows.Controls.Primitives.UniformGrid{Columns=25,MinWidth=860};
+                cells.Children.Add(new Border());
+                for(int h=0;h<24;h++)cells.Children.Add(Text(h.ToString("00"),11,Muted));
+                long max=Math.Max(1,stats.Hours.Values.DefaultIfEmpty().Max());
+                foreach(var date in dates)
+                {
+                    cells.Children.Add(Text(date.ToString("dd ddd"),11,Muted));
+                    for(int h=0;h<24;h++)
+                    {
+                        var hour=date.AddHours(h);
+                        long v=stats.Hours.GetValueOrDefault(hour);
+                        bool seen=v>0 || covered.Contains(hour);
+                        var color=Accent.Clone();color.Opacity=.08+.92*Math.Sqrt((double)v/max);
+                        var cell=new Border{Background=seen?color:Brushes.Transparent,BorderBrush=Rule,BorderThickness=M(1),
+                            Margin=M(1),Height=calendarUnit==2?24:15,CornerRadius=new(3),Cursor=System.Windows.Input.Cursors.Hand,
+                            ToolTip=$"{hour:dd.MM HH}:00 · "+(seen?vm.Size(v):"Нет наблюдений")};
+                        cell.MouseLeftButtonUp+=(_,_)=>{if(date<=DateTime.Today)OpenCalendar(date,1);};
+                        cells.Children.Add(cell);
+                    }
+                }
+                heat.Children.Add(Card(Text("Трафик по датам и часам",17,Ink,true),
+                    new ScrollViewer{Content=cells,HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Disabled}));
+            }
+            var gaps=Observation.Gaps(observations,from,Math.Min(until,now));
+            var missing=Stack();
+            foreach(var (a,b) in gaps.TakeLast(25).Reverse())missing.Children.Add(Text($"{Local(a):dd.MM HH:mm} — {Local(b):dd.MM HH:mm}"));
+            heat.Children.Add(new Expander{Header=$"Пропущенные интервалы · {gaps.Count} (последние 25)",Content=missing});
         }
-        Sync(); updates.Add(Sync);
+        async void Sync()
+        {
+            if(vm.Loading || busy || token.IsCancellationRequested)return;
+            if(previous.Children.Count==0 || comparing || minute!=vm.S.Time/60 && vm.IncludesNow)Compare();
+            var leader=periodSites.Where(x=>x.Name!="").MaxBy(x=>x.Total.Total);
+            long span=Math.Max(0,Math.Min(vm.Until,vm.S.Time)-vm.Begin);
+            string coverage=siteSeconds<=0||span==0?"покрытие неизвестно":siteSeconds/span<.001?"покрытие < 0,1 %":$"покрытие {Math.Min(1,siteSeconds/span):P1}";
+            siteLabel.Text=siteBusy && leader==null?"Сайты · загрузка…":leader==null?"Сайты · нет распознанных данных"+SiteStatus:
+                $"Сайт среди распознанных   {leader.Name} · {vm.Size(leader.Total.Total)}   /   {coverage}{SiteStatus}";
+            long tick=vm.IncludesNow?vm.S.Time/60:0;
+            if(minute==tick)return;
+            busy=true;
+            try
+            {
+                long from=vm.Begin,until=vm.Until,now=vm.S.Time;
+                var rows=vm.Web;
+                var key=("calendar",from,until,tick,engine.CacheGeneration,vm.S.Revision);
+                var cache=vm.history.Cache;
+                var stats=cache.Lookup<CalendarStats.Summary>(key);
+                if(stats==null)
+                {
+                    stats=await Task.Run(()=>CalendarStats.Calculate(rows,token),token);
+                    if(token.IsCancellationRequested)return;
+                    cache.Put(key,stats,1024+stats.Hours.Count*64L);
+                }
+                minute=tick;
+                Safe(()=>{DrawMonth();Show(stats,from,until,now);});
+            }
+            catch(OperationCanceledException) when(token.IsCancellationRequested){}
+            finally{busy=false;}
+        }
+        DrawMonth();Sync();updates.Add(Sync);
     }
 }

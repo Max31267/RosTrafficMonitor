@@ -37,7 +37,7 @@ partial class Shell
             var data=periodSites;
             long total=data.Sum(x=>x.Total.Total);
             long known=data.Where(x=>x.Name!="").Sum(x=>x.Total.Total);
-            summary.Text=SitePeriod+SiteStatus+"  ·  "+vm.Size(total)+"   /   Распознано "+Pct(Stats.Share(known,total))+"  "+engine.ArchiveError;
+            summary.Text=siteBusy && data.Length==0?"Загрузка сайтов…":SitePeriod+SiteStatus+"  ·  "+vm.Size(total)+"   /   Распознано "+Pct(Stats.Share(known,total))+"  "+engine.ArchiveError;
             var sorting=grid.Items.SortDescriptions.ToArray();
             var scroll=VisualTreeHelper.GetChildrenCount(grid)>0?FindScroll(grid):null;
             double offset=scroll?.VerticalOffset??0, horizontal=scroll?.HorizontalOffset??0;

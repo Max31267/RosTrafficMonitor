@@ -62,6 +62,7 @@ sealed class Options
     public int SiteKeep {get;set;}
     public DateTime? RangeStart {get;set;}
     public DateTime? RangeEnd {get;set;}
+    public Dictionary<DateTime,long> ArchiveSizes {get;set;}=new();
     public int OpenPeriod {get;set;}=5;
     public bool Offline {get;set;}
     CancellationTokenSource network=new();

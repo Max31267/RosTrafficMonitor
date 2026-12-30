@@ -17,6 +17,7 @@ sealed class Engine : IDisposable
             SiteHistory.Delete();
             if(options.RecordSites)SiteHistory.Prepare();
             lock(gate)Sites.Clear();
+            CacheGeneration++;
             ArchiveError="";
         }
     }
@@ -43,6 +44,7 @@ sealed class Engine : IDisposable
                 }
             }
             options.RecordSites=record;
+            CacheGeneration++;
             if(record)SaveSites();
         }
     }
@@ -58,14 +60,15 @@ sealed class Engine : IDisposable
             ArchiveError="История сайтов · "+ex.GetType().Name;
         }
     }
-    public SiteHistory.Result ReadSites(long from,long until,bool sessionOnly,string? detail=null)
+    public SiteHistory.Result ReadSites(long from,long until,bool sessionOnly,string? detail=null,CancellationToken cancel=default)
     {
         lock(writing)
         {
+            cancel.ThrowIfCancellationRequested();
             SiteHistory snapshot;
             lock(gate)snapshot=Sites.Snapshot();
             // The run identifier, rather than a wall-clock minute, selects a session.
-            return snapshot.Read(sessionOnly?0:from-from%60,until,sessionOnly,detail);
+            return snapshot.Read(sessionOnly?0:from-from%60,until,sessionOnly,detail,cancel);
         }
     }
     readonly Owners owners = new();

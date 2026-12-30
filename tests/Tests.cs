@@ -15,6 +15,15 @@ static class Tests
 
         try
         {
+            var tue=new DateTime(2026,12,29);
+            var monday=CalendarStats.Monday(tue);
+            Test(monday==new DateTime(2026,12,28) && CalendarStats.Next(monday,2).AddDays(-1)==new DateTime(2027,1,3),"Monday through Sunday across year");
+            Test(CalendarStats.Next(new DateTime(2028,2,1),3)==new DateTime(2028,3,1),"leap month");
+            Test(new[]{1,2,28,112,800}.Select(d=>CalendarStats.Scale(tue,tue.AddDays(d))).SequenceEqual(new[]{0,1,2,3,4}),"index scale transitions");
+            Row[] sample=[new(new(Unix(tue),"RU","A"),new(100,0)),new(new(Unix(tue.AddHours(4)),"US","B"),new(900,0))];
+            var summary=CalendarStats.Calculate(sample,default);
+            Test(summary.App=="B" && summary.Country=="US" && summary.Hours[tue.AddHours(4)]==900,"calendar leaders");
+            Test(Math.Abs(sample.Index()!.Value-10)<.001,"weighted index");
             EconomyTests.Run(Test);
             Test(Shell.MapOffset(20, 120, 2, 2000, 1000) == -80, "zoom keeps cursor anchor");
             Test(Shell.MapOffset(-80, 120, .5, 1000, 1000) == 0, "zoom out centers map");

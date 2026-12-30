@@ -35,6 +35,16 @@ sealed class TrafficPlot : FrameworkElement
         InvalidateVisual();
     }
 
+    public Action<int>? SelectPoint {get;set;}
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        int n=data[0].Length;
+        if(SelectPoint==null || n==0 || ActualWidth<=left+8)return;
+        int i=Math.Clamp((int)Math.Round((e.GetPosition(this).X-left)*(n-1)/(ActualWidth-left-8)),0,n-1);
+        if(double.IsFinite(data[0][i]))SelectPoint(i);
+    }
+
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
@@ -43,7 +53,7 @@ sealed class TrafficPlot : FrameworkElement
         int i = Math.Clamp((int)Math.Round((e.GetPosition(this).X - left) * (n - 1) / (ActualWidth - left - 8)), 0, n - 1);
         if (hover == i) return;
         hover = i;
-        ToolTip = (labels == null ? "" : labels[i] + "\n") + string.Join("\n", names.Select((name, j) => name + "   " + data[j][i].ToString("N3")));
+        ToolTip = (labels == null ? "" : labels[i] + "\n") + string.Join("\n", names.Select((name, j) => name + "   " + (double.IsFinite(data[j][i])?data[j][i].ToString("N3"):"Нет наблюдений")));
     }
 
     protected override void OnRender(DrawingContext dc)
@@ -53,7 +63,7 @@ sealed class TrafficPlot : FrameworkElement
         if (size.Width < 60 || size.Height < 32 || data[0].Length == 0) return;
         double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         FormattedText Label(string text) => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, font, 11, ink, dpi);
-        double max = Math.Max(.001, data.Max(v => v.Max()));
+        double max = Math.Max(.001, data.Max(v => v.Where(double.IsFinite).DefaultIfEmpty().Max()));
         double magnitude = Math.Pow(10, Math.Floor(Math.Log10(max)));
         max = Math.Ceiling(max / magnitude * 2) * magnitude / 2;
         string Format(double value) => value.ToString(max >= 100 ? "N0" : max >= 1 ? "0.##" : "0.####");
@@ -84,6 +94,19 @@ sealed class TrafficPlot : FrameworkElement
         for (int j = data.Length - 1; j >= 0; j--)
         {
             var v = data[j];
+            if(SelectPoint!=null || v.Any(double.IsNaN))
+            {
+                Point? previous=null;
+                for(int i=0;i<v.Length;i++)
+                {
+                    if(!double.IsFinite(v[i])){previous=null;continue;}
+                    var point=new Point(X(i,v.Length),Y(v[i]));
+                    if(previous is Point last)dc.DrawLine(pens[j],last,point);
+                    if(v.Length<400 || previous==null)dc.DrawEllipse(pens[j].Brush,null,point,3,3);
+                    previous=point;
+                }
+                continue;
+            }
             if (v.Length == 1) { dc.DrawEllipse(pens[j].Brush, null, new(X(0, 1), Y(v[0])), 4, 4); continue; }
             if (v.Length == 0 || v.All(x => x == 0)) continue;
             var curve = new StreamGeometry();

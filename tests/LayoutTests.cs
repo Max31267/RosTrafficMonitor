@@ -126,10 +126,12 @@ partial class Shell
             {
                 Width=size.w+32;Height=size.h+65;
                 await Dispatcher.Yield(DispatcherPriority.Background);
-                for(int i=0;i<12;i++)
+                for(int i=0;i<13;i++)
                 {
                     if (mapOnly && i != 3) continue;
-                    Go(i);await Ready();
+                    if(i==12)OpenCalendar(DateTime.Today,2);else Go(i);
+                    await Ready();
+                    if(i==12){await Task.Delay(150);Pulse();}
                     if(i==11 && !args.Contains("--empty"))
                     {
                         for(int retry=0;retry<60 && engine.Sites.Items.Length==0;retry++)await Task.Delay(50);
@@ -337,9 +339,28 @@ partial class Shell
             Go(11);await Ready();
             OpenEntity(11,"YouTube");await Inspect("service");
             BackToList();await Ready();
-            analytics=true;Go(4);await Ready();await Task.Delay(200);await Inspect("calendar");
+            o.Humor=true;o.Light=false;Theme();
+            PreferencesFor("countries").Widths["Name"]=920;
+            Go(2);await Ready();
+            var wide=(FrameworkElement)Content;
+            wide.Width=2300;wide.Height=1260;UpdateLayout();
+            var countries=Descendants<DataGrid>(body).Single();
+            countries.SelectedIndex=0;
+            UpdateLayout();await Dispatcher.Yield(DispatcherPriority.Background);UpdateLayout();
+            Check(countries.Columns.Where(c=>c.SortMemberPath is "Status" or "Share").Count(c=>c.Visibility==Visibility.Visible)==2,"country drawer columns");
+            Capture("wide-country");
+            OpenCalendar(DateTime.Today,2);await Ready();await Task.Delay(200);await Inspect("calendar");
             Check(Descendants<DatePicker>(body).Count()>=2,"comparison dates");
-            analytics=false;
+            Check(vm.From.DayOfWeek==DayOfWeek.Monday && vm.To==vm.From.AddDays(6),"calendar week");
+            OpenCalendar(DateTime.Today,1);await Ready();await Task.Delay(150);await Inspect("day");
+            Check(vm.From==vm.To && !Descendants<TextBlock>(body).Any(t=>t.Text=="Трафик по датам и часам"),"day without weekly heatmap");
+            OpenCalendar(DateTime.Today,3);await Ready();await Task.Delay(150);await Inspect("month");
+            Check(vm.From.Day==1 && vm.To==vm.From.AddMonths(1).AddDays(-1),"calendar full month");
+            indexUnit=3;Go(6);await Ready();
+            var indexPlot=Descendants<TrafficPlot>(body).First(x=>x.SelectPoint!=null);
+            indexPlot.SelectPoint!(0);await Ready();
+            Check(indexUnit==2 && indexTrail.Count==1,"month to week");
+            indexTrail.Clear();indexUnit=-1;
             vm.Period=2;
             o.Contracts[DateTime.Today]=new Rate("Sample",0,10,20,1,2,false,false);
             Go(8);await Ready();

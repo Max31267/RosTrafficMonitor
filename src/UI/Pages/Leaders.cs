@@ -24,9 +24,13 @@ partial class Shell
         }
 
         long version=-1;
+        SiteMeter.Item[]? lastSites=null;
+        bool loadingSites=false;
         void Populate()
         {
             if(!sites && version==vm.Version)return;
+            if(sites && lastSites==periodSites && loadingSites==siteBusy && version==vm.Version)return;
+            lastSites=periodSites;loadingSites=siteBusy;
             version=vm.Version;
             var top=sites?periodSites.Where(s=>s.Name.Length!=0).Select(s=>(Key:s.Name,Bytes:s.Total.Total)).OrderByDescending(x=>x.Bytes).Take(5).ToArray()
                 :vm.Web.Where(r=>apps||r.Cat!=2).GroupBy(r=>apps?r.K.App:r.K.Country)

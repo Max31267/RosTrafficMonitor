@@ -130,8 +130,8 @@ sealed class SiteHistory
         tx.Commit();
     }
 
-    internal record Result(SiteMeter.Item[] Items,List<Sample> Activity,bool Partial);
-    internal Result Read(long from,long until,bool session,string? detail=null)
+    internal record Result(SiteMeter.Item[] Items,List<Sample> Activity,bool Partial,double Seconds);
+    internal Result Read(long from,long until,bool session,string? detail=null,CancellationToken cancel=default)
     {
         var totals=new Dictionary<string,(Volume bytes,long peak,HashSet<string> providers)>();
         List<Sample> events=[];
@@ -149,7 +149,9 @@ sealed class SiteHistory
         }
         if(File.Exists(PathName))
         {
+            cancel.ThrowIfCancellationRequested();
             using var db=Open(false);
+            using var registration=cancel.Register(()=>SQLitePCL.raw.sqlite3_interrupt(db.Handle!));
             using var cmd=db.CreateCommand();
             cmd.Parameters.AddWithValue("$a",from);
             cmd.Parameters.AddWithValue("$b",until);
@@ -169,6 +171,7 @@ sealed class SiteHistory
                 using var rows=cmd.ExecuteReader();
                 while(rows.Read())
                 {
+                    cancel.ThrowIfCancellationRequested();
                     legacy|=old;
                     Include(rows.GetString(0),new(rows.GetInt64(1),rows.GetInt64(2),new(rows.GetInt64(3),rows.GetInt64(4)),
                         rows.GetInt64(5),rows.GetString(6),rows.GetInt64(7)!=0));
@@ -204,6 +207,6 @@ sealed class SiteHistory
             if(minute>=from && minute<until)Include(name,row);
         events.Sort((x,y)=>y.First.CompareTo(x.First));
         return new(totals.Select(pair=>new SiteMeter.Item(pair.Key,string.Join(", ",pair.Value.providers),
-            pair.Value.bytes,default,pair.Value.peak,legacy||seconds<=0?-1:pair.Value.bytes.PerSecond(seconds).Total)).ToArray(),events,partial);
+            pair.Value.bytes,default,pair.Value.peak,legacy||seconds<=0?-1:pair.Value.bytes.PerSecond(seconds).Total)).ToArray(),events,partial,legacy?-1:seconds);
     }
 }
