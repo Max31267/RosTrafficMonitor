@@ -10,6 +10,7 @@ Copy-Item README.md,PRIVACY.md -Destination $folder
 $docs=New-Item -ItemType Directory -Force -Path (Join-Path $folder 'docs')
 Copy-Item docs/THIRD-PARTY.md,docs/PLAN.md -Destination $docs.FullName
 $licenses = New-Item -ItemType Directory -Force -Path (Join-Path $folder 'licenses')
+Copy-Item docs/*-LICENSE.txt -Destination $licenses.FullName
 $cache = if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $HOME '.nuget\packages' }
 $lock = Get-Content packages.lock.json -Raw | ConvertFrom-Json
 foreach ($target in $lock.dependencies.PSObject.Properties) {

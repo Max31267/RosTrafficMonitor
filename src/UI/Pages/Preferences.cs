@@ -247,7 +247,14 @@ partial class Shell
         var table=Card(Text(L("TableOptions"),18,Ink,true),Divider(),
             Flag(L("Compact"),o.Compact,v=>o.Compact=v),Flag(L("Flags"),o.Flags,v=>o.Flags=v),
             Text(L("ColumnTip"),13,Muted));
-        var backup=Btn("Создать копию базы",()=>{engine.Flush();MessageBox.Show(this,Store.Backup(),Title);});
+        var backup=Btn(L("VaultBackup"),async ()=>{
+            try
+            {
+                var file=await Task.Run(()=>{engine.Flush();return Store.Backup();});
+                MessageBox.Show(this,file,Title);
+            }
+            catch(Exception e){MessageBox.Show(this,e.Message,Title);}
+        });
         var recovery=Btn("Восстановить…",()=>{
             var pick=new OpenFileDialog{Filter="SQLite|*.db",InitialDirectory=FileAt("backups")};
             if(pick.ShowDialog(this)!=true)return;

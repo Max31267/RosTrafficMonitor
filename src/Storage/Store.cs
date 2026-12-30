@@ -4,7 +4,7 @@ namespace RTN;
 
 sealed partial class Store : IDisposable
 {
-    readonly SqliteConnection db = new(new SqliteConnectionStringBuilder { DataSource = FileAt("traffic.db"), Pooling = false }.ToString());
+    readonly SqliteConnection db;
     SqliteCommand Cmd(string sql)
     {
         var c = db.CreateCommand();
@@ -14,8 +14,7 @@ sealed partial class Store : IDisposable
 
     public Store(bool reader = false)
     {
-        if (reader) db.ConnectionString = new SqliteConnectionStringBuilder(db.ConnectionString) { Mode = SqliteOpenMode.ReadOnly }.ToString();
-        db.Open();
+        db=Vault.Open(FileAt("traffic.db"),reader?SqliteOpenMode.ReadOnly:SqliteOpenMode.ReadWriteCreate);
         if (reader) return;
         using var c = Cmd("""
  PRAGMA journal_mode=WAL;

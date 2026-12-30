@@ -15,3 +15,9 @@
 
 Лицензии сторонних компонентов сохраняют силу. Тексты, поставляемые в пакетах NuGet, скопированы в каталог licenses сборки.
 Для выделения домена используется локальная копия [Public Suffix List](https://publicsuffix.org/list/public_suffix_list.dat), лицензия [MPL 2.0](https://mozilla.org/MPL/2.0/).
+
+## Шифрование
+
+- [SQLCipher Community Edition](https://www.zetetic.net/sqlcipher/) — Copyright (c) 2008, ZETETIC LLC. Включена сторонняя сборка SQLitePCLRaw.bundle_e_sqlcipher. Это не официальная сборка Zetetic.
+- [SQLitePCLRaw](https://github.com/ericsink/SQLitePCL.raw), [LibTomCrypt](https://github.com/libtom/libtomcrypt).
+- Тексты лицензий SQLCipher, SQLitePCLRaw и LibTomCrypt находятся в docs в исходниках и в каталоге licenses установленного приложения.

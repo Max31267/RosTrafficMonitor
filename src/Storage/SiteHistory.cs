@@ -13,14 +13,8 @@ sealed class SiteHistory
     internal bool Recording;
     internal SiteHistory(string run,bool recording){Run=run;Recording=recording;}
     static string PathName=>FileAt("sites.db");
-    static SqliteConnection Open(bool write)
-    {
-        var db=new SqliteConnection(new SqliteConnectionStringBuilder{
-            DataSource=PathName,Pooling=false,Mode=write?SqliteOpenMode.ReadWriteCreate:SqliteOpenMode.ReadOnly
-        }.ToString());
-        db.Open();
-        return db;
-    }
+    static SqliteConnection Open(bool write)=>Vault.Open(PathName,
+        write?SqliteOpenMode.ReadWriteCreate:SqliteOpenMode.ReadOnly,true);
     public static void Delete()
     {
         foreach(string ext in new[]{"","-journal","-wal","-shm"}) File.Delete(PathName+ext);

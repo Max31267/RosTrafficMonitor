@@ -40,6 +40,17 @@ partial class Shell
                 journal.History.AddRange(journal.Won.OrderByDescending(x=>x.Value).Select((k,i)=>k.Value.ToString("g")+"   ·   "+L("Rewards256")+L(titles[i])+"»"));
                 journal.Save();
             }
+            if(args.Contains("--encrypted"))
+            {
+                opt.Save();
+                var pass=Guid.NewGuid().ToString("N");
+                VaultMigration.Change(Protection.Password,pass);
+                Vault.Set(Protection.Plain,null);
+                Vault.Set(Protection.Password,Vault.Unlock(File.ReadAllBytes(Vault.PathName),pass));
+                ProtectionFlow.Verify(Vault.Key);
+                opt=Load<Options>("settings.json");
+                log.WriteLine("Password profile reopened");
+            }
             using var e=new Engine(opt);
             opt.Configured=true;
             var w=new Shell(opt,e,true){ShowInTaskbar=false,ShowActivated=false,
@@ -257,6 +268,12 @@ partial class Shell
             {
                 Go(10);
                 await Ready();
+                if(settingsTab==6){
+                    var section=(FrameworkElement)Content;
+                    section.Width=light?720:1420;section.Height=1000;UpdateLayout();
+                    Capture(light?"protection-light":"protection-dark");
+                    Check(Descendants<TextBlock>(body).Any(t=>t.Text==L("VaultTitle")),"protection card");
+                }
                 if(settingsTab==5){
                     var section=(FrameworkElement)Content;
                     section.Width=1420;section.Height=1000;UpdateLayout();

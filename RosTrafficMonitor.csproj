@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
  <PropertyGroup>
   <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
-  <Version>0.16.1</Version>
+  <Version>0.17.0</Version>
   <ApplicationManifest>src/App/app.manifest</ApplicationManifest>
   <OutputType>WinExe</OutputType>
   <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -18,7 +18,8 @@
   <PackageReference Include="MaxMind.Db" Version="5.3.0"/>
   <PackageReference Include="WPF-UI" Version="4.3.0"/>
   <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2"/>
-  <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16"/>
+  <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.16"/>
+  <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" Version="2.1.11"/>
   <Content Include="assets/satire/*.json" Link="satire/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="assets/flags/*.png" Link="flags/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>
   <Content Include="assets/data/*;assets/branding/tray.ico;assets/locale/ru.json" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"/>

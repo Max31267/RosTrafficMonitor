@@ -18,7 +18,7 @@ static class CollectorHost
             if(next==TrayAction.Widget && !options.Configured)next=TrayAction.Open;
             int code=Desktop(engine, next==TrayAction.Widget, startup && !ColdTray.CheckedAtStartup);
             startup=false;
-            if(code==0)return 0;
+            if(code==0 || code is >=ProtectionFlow.ChangeBase and <=ProtectionFlow.ChangeBase+2)return code;
             options=Load<Options>("settings.json");
             engine.ApplySettings(options);
             if(code!=ReturnToTray && !options.Configured)return 1;
@@ -103,7 +103,7 @@ static class CollectorHost
             }
             return true;
         }
-        try{link.Serve(Execute);}
+        try{Vault.Send(child.StandardInput.BaseStream);link.Serve(Execute);}
         catch(IOException e){core.Error="Интерфейс · "+e.GetType().Name;}
         finally
         {
@@ -130,7 +130,9 @@ static class CollectorHost
         if(!string.Equals(owner.MainModule?.FileName,Environment.ProcessPath,StringComparison.OrdinalIgnoreCase))return 1;
         owner.Exited+=(_,_)=>Environment.Exit(1);
         owner.EnableRaisingEvents=true;
-        var link=new CollectorLink(Console.OpenStandardInput(),Console.OpenStandardOutput());
+        var input=Console.OpenStandardInput();
+        Vault.Receive(input);
+        var link=new CollectorLink(input,Console.OpenStandardOutput());
         Home=link.Ask<string>(new("hello"));
         CultureInfo.CurrentUICulture=CultureInfo.GetCultureInfo(File.Exists(Path.Combine(AppContext.BaseDirectory,"en.json"))
             && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName=="en"?"en-US":"ru-RU");

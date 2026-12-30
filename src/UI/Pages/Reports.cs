@@ -151,7 +151,7 @@ partial class Shell
                 Filter = pdf ? "PDF|*.pdf" : "PNG|*.png",
                 FileName = "RTN-" + (slide + 1)
             };
-            if (dlg.ShowDialog() != true)
+            if (!ConfirmPlainExport() || dlg.ShowDialog() != true)
                 return;
             if (pdf)
                 Pdf(dlg.FileName);
