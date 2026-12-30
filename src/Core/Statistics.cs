@@ -196,7 +196,14 @@ sealed class TariffService
     KeyValuePair<DateTime, DayTotals>[]? saved;
     (decimal, decimal, bool, bool, bool, int) tariff;
     readonly List<(DateTime day, decimal charge)> charges = new();
-    decimal previous, cycleBefore, previousBest;
+    readonly Dictionary<DateTime,decimal> receipts=new();
+    public IReadOnlyDictionary<DateTime,decimal> Receipts=>receipts;
+    public decimal CurrentReceipt=>receipts.GetValueOrDefault(Start);
+    public Rate? ActiveRate{get;private set;}
+    int contractCount=-1;
+    DateTime evaluationDay;
+    public void Invalidate()=>saved=null;
+    decimal previous, cycleBefore, previousBest, priorSubtotal;
     public decimal MaxCycle {get;private set;}
     public bool Hit1998 {get;private set;}
     public decimal Paid { get; private set; }
@@ -209,31 +216,47 @@ sealed class TariffService
 
     public void Update(Options o, Totals totals, DateTime now)
     {
-        var key = (o.Price, o.Limit, o.InOnly, o.Round, o.AllPaid, o.Day);
+        var key = (o.Price, o.Limit, o.InOnly, o.Round, o.AllPaid, o.AccountDay??o.Day);
         DateTime start = o.Start(now);
-        if (saved != totals.Past || key != tariff || start != Start)
+        if (saved != totals.Past || key != tariff || start != Start || contractCount!=o.Contracts.Count || now.Date!=evaluationDay)
         {
             Start = start;
             End = o.Start(now, 1);
             saved = totals.Past;
             tariff = key;
             charges.Clear();
+            receipts.Clear();
+            priorSubtotal=0;
+            var changes=o.Contracts.OrderBy(x=>x.Key).ToArray();
+            contractCount=changes.Length;
+            evaluationDay=now.Date;
+            ActiveRate=contractCount==0?Rate.Legacy(o):null;
+            int next=0;
+            void Apply(DateTime day)
+            {
+                while(next<changes.Length && changes[next].Key<=day)ActiveRate=changes[next++].Value;
+            }
             MaxCycle=0;Hit1998=false;
             previous = previousBest = cycleBefore = FirstDay = 0;
             Exact = false;
             DateTime period = default;
             foreach (var (day, v) in saved)
             {
+                Apply(day);
                 DateTime cycle = o.Start(day);
                 if (period != cycle)
                 {
                     if (period < Start && cycleBefore >= o.Limit * .99m && cycleBefore <= o.Limit) Exact = true;
                     period = cycle;
+                    priorSubtotal=0;
                     cycleBefore = 0;
                 }
-                decimal amount = o.Gb(v.Abroad);
+                decimal amount = ActiveRate?.VolumeGb(v.Abroad)??0;
                 if (day == Start) FirstDay = amount;
-                decimal cost = o.Charge(cycleBefore + amount) - o.Charge(cycleBefore);
+                decimal before=Economy.Money(priorSubtotal);
+                priorSubtotal+=ActiveRate?.PriceFor(v.Abroad,cycleBefore)??0;
+                decimal cost=Economy.Money(priorSubtotal)-before;
+                if(Economy.Money(priorSubtotal)>0)receipts[cycle]=Economy.Money(priorSubtotal);
                 previousBest = Math.Max(previousBest, cost);
                 previous += cost;
                 Hit1998|=decimal.Round(previous,2)==1998;
@@ -241,16 +264,21 @@ sealed class TariffService
                 charges.Add((day, cost));
                 cycleBefore += amount;
             }
+            Apply(now.Date);
             if (period != Start)
             {
+                priorSubtotal=0;
                 if (cycleBefore >= o.Limit * .99m && cycleBefore <= o.Limit) Exact = true;
                 cycleBefore = 0;
             }
         }
-        decimal today = o.Gb(totals.Today.Abroad);
+        decimal today = ActiveRate?.VolumeGb(totals.Today.Abroad)??0;
         Used = cycleBefore + today;
         if (now.Date == Start) FirstDay = today;
-        var delta = o.Charge(Used) - o.Charge(cycleBefore);
+        decimal current=Economy.Money(priorSubtotal+(ActiveRate?.PriceFor(totals.Today.Abroad,cycleBefore)??0));
+        if(current>0)receipts[Start]=current;
+        else receipts.Remove(Start);
+        var delta=current-Economy.Money(priorSubtotal);
         Paid = previous + delta;
         MaxCycle=Math.Max(MaxCycle,Used);
         Hit1998|=decimal.Round(Paid,2)==1998;
@@ -270,16 +298,28 @@ sealed class TariffService
         foreach (var (day, cost) in charges)
             if (day >= first.Date && day <= last) total += cost;
         if (first.TimeOfDay == TimeSpan.Zero) return total;
-        var cycle = o.Start(first);
-        Volume prior = default, included = default;
-        foreach (var (day, v) in s.Totals.Past)
+        var cycle=o.Start(first);
+        Rate? RateAt(DateTime date)=>o.Contracts.Count==0?Rate.Legacy(o):
+            o.Contracts.Where(p=>p.Key<=date).OrderByDescending(p=>p.Key).Select(p=>p.Value).FirstOrDefault();
+        var rate=RateAt(first.Date);
+        if(rate==null)return total;
+        decimal prior=0;
+        Volume included=default,firstVolume=default;
+        foreach(var (day,v) in s.Totals.Past)
         {
-            if (day >= cycle && day < first.Date) prior += v.Abroad;
-            if (day >= first.Date && day <= last) included += v.Abroad;
+            if(day>=cycle && day<first.Date)prior+=RateAt(day)?.VolumeGb(v.Abroad)??0;
+            if(day>=first.Date && day<=last)included+=v.Abroad;
+            if(day==first.Date)firstVolume=v.Abroad;
         }
-        if (last >= today) included += s.Totals.Today.Abroad;
-        decimal before = from == s.Session ? o.Gb(s.Totals.BeforeSession)
-            : Math.Max(0, o.Gb(included) - o.Gb(selected ?? default));
-        return total - (o.Charge(o.Gb(prior) + before) - o.Charge(o.Gb(prior)));
+        if(last>=today)included+=s.Totals.Today.Abroad;
+        if(first.Date==today)firstVolume=s.Totals.Today.Abroad;
+        var amount=rate.VolumeGb(firstVolume);
+        if(amount<=0)return total;
+        decimal before=from==s.Session?rate.VolumeGb(s.Totals.BeforeSession):
+            Math.Max(0,rate.VolumeGb(included)-rate.VolumeGb(selected??default));
+        var units=rate.Units(prior+amount)-rate.Units(prior);
+        if(units<=0)return total;
+        decimal excluded=rate.PriceFor(firstVolume,prior)*(rate.Units(prior+Math.Min(amount,before))-rate.Units(prior))/units;
+        return Math.Max(0,total-Economy.Money(excluded));
     }
 }

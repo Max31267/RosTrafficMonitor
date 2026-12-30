@@ -123,7 +123,18 @@ partial class Shell
         }), Btn("IP Geolocation by DB-IP", () => OpenUrl("https://db-ip.com/"))), label, auto = Flag(L("Preferences128"), o.AutoGeo, x => o.AutoGeo = x));
     }
 
-    Border Tariff() => Card(Text(L("Preferences129"), 18, Ink, true), Text(L("Preferences130"), 12, Muted), Line(Field(L("Preferences131"), o.Limit, s => o.Limit = Number(s, .001m)), Field(L("Preferences132"), o.Price, s => o.Price = Number(s)), Field(L("Preferences133"), o.Day, s => o.Day = (int)Number(s, 1, 31)), Field(L("Preferences134"), o.Budget, s => o.Budget = Number(s, .01m)), Field(L("Preferences135"), o.Video, s => o.Video = Number(s, .01m))), Line(Flag(L("Preferences136"), o.InOnly, v => o.InOnly = v), Flag(L("Preferences137"), o.Round, v => o.Round = v), Flag(L("Preferences138"), o.AllPaid, v => o.AllPaid = v)), Line(Field(L("Preferences139"), o.Thresholds, s =>
+    Border LimitOptions() => Card(Text(L("Preferences129"),18,Ink,true),
+        Field(L("Preferences131"),vm.Reference,s=>{
+            decimal limit=Number(s,.001m);
+            if(limit==vm.Quota)return;
+            var prior=vm.Billing.ActiveRate??Rate.Legacy(o);
+            if(o.Contracts.Count==0)o.Contracts[new DateTime(1970,1,1)]=prior;
+            o.Contracts[DateTime.Today]=prior with{Free=limit};
+            o.Limit=limit;o.AllPaid=false;
+            vm.Billing.Invalidate();
+            vm.RefreshLive();
+        }),Text(L("LimitChange"),13,Muted),
+        Line(Field(L("Preferences139"), o.Thresholds, s =>
     {
         foreach (var part in s.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             Number(part, 1, 10000);
@@ -170,7 +181,7 @@ partial class Shell
         {
             0 => Adapters(),
             1 => Database(),
-            2 => Tariff(),
+            2 => LimitOptions(),
             _ => Appearance(true)});
         if(step==0)panel.Children.Add(Flag("Автономный режим · без запросов GitHub и DB-IP",o.Offline,o.SetOffline));
         if(step==3)
@@ -267,7 +278,7 @@ partial class Shell
             }
         });
         clear.Foreground=B(o.Light?"#A82840":"#FF9292");
-        Add(Pair(Stack(Appearance(false),table,releases),Stack(system,cache,Card(Text(L("DangerZone"),17,Ink,true),
+        Add(Pair(Stack(Appearance(false),LimitOptions(),table,releases),Stack(system,cache,Card(Text(L("DangerZone"),17,Ink,true),
             Text(L("DangerDetails"),13,Muted),clear)),1,860));
         return;
         }

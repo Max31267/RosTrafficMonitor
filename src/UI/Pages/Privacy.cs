@@ -32,7 +32,7 @@ partial class Shell
             Choose(i);
         }));
         column.Children.Add(dates);
-        column.Children.Add(Text("Сеанс начинается с запуска РТН. Лимиты используют цикл тарифа, достижения — накопленный прогресс.",13,Muted));
+        column.Children.Add(Text(L("PeriodHelp"),13,Muted));
         return Card(column);
     }
 

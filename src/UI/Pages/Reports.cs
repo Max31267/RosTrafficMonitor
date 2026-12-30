@@ -17,21 +17,19 @@ partial class Shell
         var previous=vm.Previous;
         var peak = vm.S.Peak(from, to);
         reportDates=(from==0?L("Charts38"):Local(from).ToString("d"))+"   —   "+Local(to-1).ToString("d");
-        List<(string,string)> cards=[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (L("Reports171"), vm.PeriodCost().ToString("N4") + " ₽"), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
+        List<(string,string)> cards=[(L("Charts21"), vm.Size(vm.Total.Total)), (vm.Categories[1], vm.Size(vm.Amount[1].Total)), (vm.Categories[0], vm.Size(vm.Amount[0].Total)), (o.Humor ? L("Reports163") : L("Reports164"), Best(r => Country(r.K.Country), true)), (L("Reports165"), Best(r => AppName(r.K.App))), (L("Reports166"), Best(r => AppName(r.K.App), true)), (L("Reports167"), Best(r => r.At.ToString("d"))), (L("Reports168"), Best(r => r.At.ToString("HH:00"))), (L("Reports169"), peak == 0 ? "—" : vm.SpeedText(peak)), (L("Reports170"), data.Where(r => r.Cat < 2).Select(r => r.K.Country).Distinct().Count().ToString()), (Pages[6], Pct(data.Index())), (Pages[7], state.Won.Values.Count(t => Unix(t) >= from && Unix(t) < to).ToString()), (L("Reports172"), previous > 0 ? vm.Size(previous) + "  /  " + ((double)vm.Total.Total / previous - 1).ToString("+0.0%;-0.0%;0%") : L("Charts45"))];
         var first=from==0?vm.S.Totals.Past.FirstOrDefault().Key:Local(from).Date;
         var last=Local(to-1).Date;
         if(first==default)first=last;
         if(vm.Period is 0 or 1)
             cards.Add(("Лицевой счёт","Выберите полные дни"));
-        else if(o.Contracts.Count==0)
-            cards.Add(("Лицевой счёт","Тариф ещё не назначен"));
         else
         {
             var allocation=new Dictionary<DateTime,(decimal PerGb,bool Incoming)>();
             var b=Economy.Calculate(o,vm.S,first,last,perDay:allocation);
-            cards.Add(("По тарифам"+(b.Partial?" • неполный период":""),$"{b.Sum:N2} ₽"));
+            cards.Add((L("Charges")+(b.Partial?" • неполный период":""),$"{b.Sum:N2} ₽"));
             cards.Add(("Бесплатно / платно, ГБ",$"{b.Usage-b.Paid:N3} / {b.Paid:N3}"));
-            cards.Add((o.Level>0?"Квитанция • к воображаемой оплате":"Квитанция • модель",$"{b.Units:N3} ГБ   ·   {b.Sum:N2} ₽"));
+            cards.Add((L("ReceiptTitle"),$"{b.Units:N3} ГБ   ·   {b.Sum:N2} ₽"));
             decimal Contribution(Row row)
             {
                 var daily=allocation.GetValueOrDefault(row.At.Date);

@@ -91,6 +91,30 @@ partial class Shell
             UpdateLayout();
             Check(!vm.Loading,"Archive timeout: "+vm.Status);
         }
+        if(args.Contains("--navigation-test"))
+        {
+            vm.Period=5;
+            var saved=(vm.Period,vm.From,vm.To);
+            OpenCalendar(DateTime.Today.AddDays(-1),1);await Ready();
+            Go(0);await Ready();
+            bool restored=saved==(vm.Period,vm.From,vm.To);
+            Go(3);await Ready();
+            var search=Descendants<TextBox>(body).First(b=>b.ToolTip as string=="Страна или код");
+            search.Text="Франция";
+            search.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(this)!,Environment.TickCount,System.Windows.Input.Key.Enter){RoutedEvent=Keyboard.KeyDownEvent});
+            var country=Descendants<Button>(body).Single(x=>x.Content as string==L("OpenCountry"));
+            country.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Ready();
+            Check(page==2,"France link");
+            bool button=Descendants<Button>(body).Any(x=>x.Content is string title && title.Contains("Назад"));
+            RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.XButton1){RoutedEvent=Mouse.PreviewMouseDownEvent});
+            await Ready();
+            log.WriteLine($"calendar restores period={restored}, back button={button}, mouse returns to map={page==3}");
+            Check(restored && button && page==3 && selectedMapCountry=="FR","calendar and back navigation");
+            Go(5);await Ready();
+            Check(!Descendants<TextBlock>(body).Any(t=>t.Text.Contains("Симуляция тарифа")) &&
+                Descendants<TextBlock>(body).Any(t=>t.Text==L("AccountTitle")),"account instead of simulator");
+            return;
+        }
         void Capture(string name)
         {
             var el=(FrameworkElement)Content;
@@ -351,11 +375,11 @@ partial class Shell
             Capture("wide-country");
             OpenCalendar(DateTime.Today,2);await Ready();await Task.Delay(200);await Inspect("calendar");
             Check(Descendants<DatePicker>(body).Count()>=2,"comparison dates");
-            Check(vm.From.DayOfWeek==DayOfWeek.Monday && vm.To==vm.From.AddDays(6),"calendar week");
+            Check(vm.CalendarStart.DayOfWeek==DayOfWeek.Monday && vm.CalendarEnd==vm.CalendarStart.AddDays(6),"calendar week");
             OpenCalendar(DateTime.Today,1);await Ready();await Task.Delay(150);await Inspect("day");
-            Check(vm.From==vm.To && !Descendants<TextBlock>(body).Any(t=>t.Text=="Трафик по датам и часам"),"day without weekly heatmap");
+            Check(vm.CalendarStart==vm.CalendarEnd && !Descendants<TextBlock>(body).Any(t=>t.Text=="Трафик по датам и часам"),"day without weekly heatmap");
             OpenCalendar(DateTime.Today,3);await Ready();await Task.Delay(150);await Inspect("month");
-            Check(vm.From.Day==1 && vm.To==vm.From.AddMonths(1).AddDays(-1),"calendar full month");
+            Check(vm.CalendarStart.Day==1 && vm.CalendarEnd==vm.CalendarStart.AddMonths(1).AddDays(-1),"calendar full month");
             indexUnit=3;Go(6);await Ready();
             var indexPlot=Descendants<TrafficPlot>(body).First(x=>x.SelectPoint!=null);
             indexPlot.SelectPoint!(0);await Ready();

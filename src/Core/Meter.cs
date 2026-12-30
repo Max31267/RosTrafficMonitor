@@ -136,7 +136,7 @@ sealed class Options
         DateTime At(int n)
         {
             var d = first.AddMonths(n);
-            return d.AddDays(Math.Min(Day, DateTime.DaysInMonth(d.Year, d.Month)) - 1);
+            return d.AddDays(Math.Min(AccountDay??Day, DateTime.DaysInMonth(d.Year, d.Month)) - 1);
         }
 
         return At((t < At(0) ? -1 : 0) + shift);

@@ -8,10 +8,13 @@ sealed class Dashboard(ICollector engine, Options o) : ObservableObject
     public Row[] Web = [], Chart = [];
     public Volume[] Amount = new Volume[4], Speed = new Volume[4];
     public Volume Total, Rate;
-    public decimal Used, Cost, Remaining, Percent, Average, Current, Forecast;
+    public decimal Used, Cost, Remaining, Percent, Average;
+    public decimal Quota=>Billing.ActiveRate?.Free??o.Free;
+    public decimal Reference=>Quota>0?Quota:o.Limit;
     public DateTime Start, End;
     public int Period = o.OpenPeriod is >=0 and <=9 ? o.OpenPeriod : 5;
     public DateTime From = o.RangeStart??DateTime.Today.AddDays(-6), To = o.RangeEnd??DateTime.Today;
+    public DateTime CalendarStart=DateTime.Today,CalendarEnd=DateTime.Today;
     public long Begin, Until;
     public bool IncludesNow=>Begin<=S.Time && S.Time<Until;
     public Row[] PeriodLive=>IncludesNow?S.Live:[];
@@ -51,13 +54,11 @@ sealed class Dashboard(ICollector engine, Options o) : ObservableObject
         Start = Billing.Start;
         End = Billing.End;
         Used = Billing.Used;
-        Cost = o.Charge(Used);
-        Remaining = Math.Max(0, o.Free - Used);
-        Percent = 100 * Used / Math.Max(.001m, o.Limit);
+        Cost = Billing.CurrentReceipt;
+        Remaining = Math.Max(0, Quota - Used);
+        Percent = 100 * Used / Math.Max(.001m, Reference);
         Average = S.Totals.Covered < 60 ? -1 : o.Gb(S.Totals.Week) / 604800;
-        Current = o.Gb(Speed[1]);
-        // Seven calendar days already include the user's usual idle hours.
-        Forecast = Used + Math.Max(0,Average) * Math.Max(0,Unix(End)-S.Time);
+
     }
 
     public decimal PeriodCost() => Billing.Cost(o, S, Begin, Until, Amount[1]);
@@ -70,7 +71,7 @@ sealed class Dashboard(ICollector engine, Options o) : ObservableObject
         var now = Local(S.Time);
         var today = now.Date;
         DateTime month = new(today.Year, today.Month, 1);
-        (Begin, Until) = Period switch
+        (Begin, Until) = page==12 ? (Unix(CalendarStart),Unix(CalendarEnd.AddDays(1))) : Period switch
         {
             0 => (S.Session, S.Time + 1),
             1 => (S.Time - 3600, S.Time + 1),
@@ -108,7 +109,7 @@ sealed class Dashboard(ICollector engine, Options o) : ObservableObject
             prevEnd = prevEnd - prevEnd % 60;
         }
         var slice = Detail ? Slice.Hours : page switch { 6 when Until-Begin<=86401 || S.Totals.Past.Length==0 => Slice.Hours, 1 when o.Level==3 && o.Jokes.Apps => Slice.Shifts, 1 or 2 or 6 => Slice.Days, 4 or 8 or 12 => Slice.Hours, _ => Slice.Pairs };
-        long start = Period == 1 ? Begin - Begin % 60 : Begin;
+        long start = page!=12 && Period == 1 ? Begin - Begin % 60 : Begin;
         long chartStart = dayGraph ? S.Time - S.Time % 300 - 86400 : 0;
         var request = new Request(start, Math.Min(cut, Until), slice, chartStart, prior, Math.Min(prevEnd, cut), dayGraph ? cut : 0,page);
         var data = history.Read(request);
@@ -176,7 +177,6 @@ sealed class Dashboard(ICollector engine, Options o) : ObservableObject
         return Local(S.Time + (long)(gb / rate)).ToString("dd MMM HH:mm");
     }
 
-    public string BudgetEnd(decimal rate) => o.Price == 0 ? "—" : Eta((o.AllPaid ? 0 : o.Limit) + (o.Round ? Math.Max(0, Math.Ceiling(o.Budget / o.Price) - 1) : o.Budget / o.Price) - Used, rate);
     public string[] Categories => o.Humor ? [L("Dashboard71"), L("Dashboard72"), L("Dashboard73"), L("Dashboard74")] : Neutral;
 
     public static readonly string[] Neutral = [L("Dashboard75"), L("Charts20"), L("Dashboard76"), L("Dashboard77")];

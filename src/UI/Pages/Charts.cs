@@ -104,11 +104,10 @@ partial class Shell
                 case 1:
                 {
                     var tariff=Stack(Ends(Text(L("LimitsShort"),17,Ink,true),Btn(L("Charts25"),()=>Go(5))),
-                        Live(()=>L("Charts23",vm.Used,o.Limit),26,Ink,true),
+                        Live(()=>L("Charts23",vm.Used,vm.Reference),26,Ink,true),
                         Bar(()=>(double)vm.Percent,colors[1]),
-                        Live(()=>o.AllPaid ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
+                        Live(()=>vm.Quota==0 ? L("PaidReference",vm.Percent) : L("Charts24",vm.Percent,vm.Remaining),14,Muted),Divider(),
                         Text(Debt,16,Ink,true),CostDisplay(),
-                        Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),13,Muted),
                         Text(L("Charts32"),12,Muted));
                     tariff.VerticalAlignment=VerticalAlignment.Center;
                     var upper=Pair(SpeedGraph(),Pane(tariff,true),1.85,940);
@@ -222,34 +221,11 @@ partial class Shell
     void Limits()
     {
         var plan=Stack(Caption(L("LimitsShort")),
-            Live(()=>L(o.AllPaid?"PaidPeriod":"Charts33",vm.Start,vm.End.AddDays(-1),vm.Used,o.Limit,vm.Percent),18,Ink,true),
+            Live(()=>L(vm.Quota==0?"PaidPeriod":"Charts33",vm.Start,vm.End.AddDays(-1),vm.Used,vm.Reference,vm.Percent),18,Ink,true),
             Bar(()=>(double)vm.Percent,colors[1]),
-            Live(()=>o.AllPaid?L("PaidTraffic",vm.Used):L("Charts34",vm.Remaining,Math.Max(0,vm.Used-o.Limit)),14,Muted));
-        var bill=Stack(Caption(Debt),CostDisplay(),Live(()=>L("Charts31",o.Charge(vm.Used+vm.Current*60)-vm.Cost),14,Muted),Text(L("Charts32"),12,Muted));
+            Live(()=>vm.Quota==0?L("PaidTraffic",vm.Used):L("Charts34",vm.Remaining,Math.Max(0,vm.Used-vm.Reference)),14,Muted));
+        var bill=Stack(Caption(L("CurrentCharge")),CostDisplay(),Text(L("Charts32"),12,Muted));
         Add(Pane(Pair(plan,bill,1.35,750),true));
-        var totals=Stack(Text(L("Charges"),18,Ink,true));
-        string[] labels=[L("Charts35"),L("Charts36"),L("Charts37"),L("Charts38")];
-        for(int i=0;i<4;i++)
-        {
-            int k=i;
-            long StartOfPeriod()=>k switch {0=>vm.S.Session,1=>Unix(DateTime.Today),
-                2=>Unix(new DateTime(DateTime.Today.Year,DateTime.Today.Month,1)),_=>0};
-            totals.Children.Add(Divider());
-            totals.Children.Add(Ends(Text(labels[k],14,Muted),
-                Live(()=>vm.Billing.Cost(o,vm.S,StartOfPeriod(),vm.S.Time+1).ToString("N2")+" ₽",16,Ink,true)));
-        }
-        totals.Children.Add(Text(L("Charts39"),12,Muted));
-        var forecast=Card(Text(o.Humor?L("Charts40"):L("Charts41"),18,Ink,true),
-            Divider(),Live(()=>L("Charts42")+vm.BudgetEnd(vm.Current)),
-            Live(()=>L("Charts43")+vm.BudgetEnd(vm.Average)),
-            Live(()=>o.AllPaid?"":L("Charts44")+vm.Eta(vm.Remaining,vm.Average)),
-            Live(()=>vm.Average<0?L("ForecastPending"):L("Charts46",vm.Forecast,o.Charge(vm.Forecast),12*o.Charge(vm.Average*2629800)),16,Accent,true),
-            Live(()=>{
-                if(o.AllPaid)return "";
-                decimal day=vm.Remaining*86400/Math.Max(1,Unix(vm.End)-vm.S.Time);
-                return L("Charts47",day,day*8000/o.Video/60,o.Video);
-            }),Live(()=>$"Покрытие за 7 дней {vm.S.Totals.Covered/604800m:P1} · прогноз по календарному темпу, пропуски могут занизить оценку",12,Muted));
-        Add(Pair(Card(totals),forecast,.8),Tariff());
         Accounts();
     }
 

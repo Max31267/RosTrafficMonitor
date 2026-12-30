@@ -32,7 +32,7 @@ partial class Shell
         var detail=entity is {kind:11} item ? item.key : null;
         var begin=vm.Begin-vm.Begin%60;
         var end=vm.Until;
-        var range=(begin,end>vm.S.Time?long.MaxValue:end,vm.Period,detail);
+        var range=(begin,end>vm.S.Time?long.MaxValue:end,page==12?8:vm.Period,detail);
         if(siteRange!=range)
         {
             ForgetSites();
@@ -57,7 +57,7 @@ partial class Shell
         var cancel=siteCancel.Token;
         siteBusy=true;
         var generation=siteGeneration;
-        bool sessionOnly=vm.Period==0;
+        bool sessionOnly=page!=12 && vm.Period==0;
         try
         {
             var result=await Task.Run(()=>engine.ReadSites(begin,end,sessionOnly,detail,cancel),cancel);

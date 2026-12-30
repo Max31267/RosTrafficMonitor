@@ -54,12 +54,7 @@ partial class Shell : Window
         {
             page=last.Page;vm.Period=last.Period;vm.From=last.From;vm.To=last.To;
             settingsTab=last.Tab;calendarUnit=last.CalendarUnit;calendarDate=last.CalendarDate;
-            monthShown=CalendarStats.Floor(calendarDate,3);
-            if(page==12)
-            {
-                compareStart=CalendarStats.Next(vm.From,calendarUnit,-1);
-                compareEnd=vm.From.AddDays(-1);
-            }
+            if(page==12)SetCalendar(calendarDate,calendarUnit);
         }
         vm.history.Ready=()=>Dispatcher.InvokeAsync(()=>{
             if(!IsVisible || quitting || !vm.Loading || !o.Configured)return;
@@ -80,6 +75,13 @@ partial class Shell : Window
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         using var ico = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         if (ico != null) Icon=System.Windows.Interop.Imaging.CreateBitmapSourceFromHIcon(ico.Handle, Int32Rect.Empty, System.Windows.Media.Imaging.BitmapSizeOptions.FromEmptyOptions());
+        PreviewMouseDown+=(_,e)=>{
+            if(e.ChangedButton==MouseButton.XButton1 && o.Configured)e.Handled=Back();
+        };
+        PreviewKeyDown+=(_,e)=>{
+            if(e.Key==System.Windows.Input.Key.System && e.SystemKey==System.Windows.Input.Key.Left &&
+               Keyboard.Modifiers==ModifierKeys.Alt && o.Configured)e.Handled=Back();
+        };
         SetupTray(smoke);
         if(!hidden) Theme();
         if (!o.Configured) Wizard(0);
@@ -187,8 +189,13 @@ partial class Shell : Window
     }
 
     bool waitingForReport;
-    void Go(int index)
+    void Go(int index,bool remember=true)
     {
+        if(index!=page && remember && Content!=null)
+        {
+            RememberPage();
+            entity=null;
+        }
         bool ready=index==8 && waitingForReport && page==8 && !vm.Loading;
         if(ready)CurrentPage.Release();
         else ReleasePage();
