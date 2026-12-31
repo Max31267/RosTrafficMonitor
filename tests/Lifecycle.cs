@@ -148,6 +148,11 @@ partial class Shell
             if(!remote.TryWindow(out var hot) || hot.Cut<=0)throw new Exception("window RPC");
             engine.Flush();
         }
+        var ledger=vm.S.Totals;
+        if(ledger.Past.Length==0 || ledger.Past.Any(x=>x.Key==default) ||
+           ledger.Past.Sum(x=>x.Value.Abroad.Total)+ledger.Today.Abroad.Total!=ledger.All.Abroad.Total)
+            throw new Exception("incomplete daily history in desktop");
+        File.AppendAllText("lifecycle.log","daily history matches all-time foreign traffic\n");
         if(vm.S.Totals.All.Web.Total<120000000 || vm.S.Session==0)throw new Exception("snapshot");
         Go(6);
         ToggleWidget();

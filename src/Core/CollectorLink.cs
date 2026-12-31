@@ -16,7 +16,19 @@ sealed record CoreUpdate(long Time,long Session,long Streak,long Revision,long F
 sealed class CollectorLink(Stream input,Stream output)
 {
     const int MaxFrame=64*1024*1024;
-    static readonly JsonSerializerOptions Json=new(){IgnoreReadOnlyProperties=true};
+    // Keep computed values off the wire, but explicitly carry both read-only fields of a past day.
+    sealed class PastDayConverter : System.Text.Json.Serialization.JsonConverter<KeyValuePair<DateTime,DayTotals>>
+    {
+        readonly record struct Day(DateTime Key,DayTotals Value);
+        public override KeyValuePair<DateTime,DayTotals> Read(ref Utf8JsonReader reader,Type type,JsonSerializerOptions options)
+        {
+            var day=JsonSerializer.Deserialize<Day>(ref reader,options);
+            return new(day.Key,day.Value);
+        }
+        public override void Write(Utf8JsonWriter writer,KeyValuePair<DateTime,DayTotals> day,JsonSerializerOptions options)
+            =>JsonSerializer.Serialize(writer,new Day(day.Key,day.Value),options);
+    }
+    static readonly JsonSerializerOptions Json=new(){IgnoreReadOnlyProperties=true,Converters={new PastDayConverter()}};
     readonly Lock serial=new();
     void Write(object value,byte? status=null)
     {
