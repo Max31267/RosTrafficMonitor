@@ -301,7 +301,7 @@ sealed class Bureau
         {
             var split = line.Split('|');
             if (split.Length == 2 && vm.Cost >= decimal.Parse(split[0], CultureInfo.GetCultureInfo("ru-RU")))
-                Event("money:" + split[0], split[1] + " Симуляция: " + vm.Cost.ToString("N2") + " ₽.", 50 + split[0].Length);
+                Event("money:" + split[0], split[1] + " По квитанции РТН · " + vm.Cost.ToString("N2") + " ₽.", 50 + split[0].Length);
         }
         high100 = abroad > 12500000 ? high100 + 1 : 0;
         high300 = abroad > 37500000 ? high300 + 1 : 0;

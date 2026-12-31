@@ -22,8 +22,7 @@ static class Common
     public static DateTime Local(long t) => DateTimeOffset.FromUnixTimeSeconds(t).LocalDateTime;
     public static void Atomic(string path, object data)
     {
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(data));
-        File.Move(path + ".tmp", path, true);
+        Vault.Write(path,JsonSerializer.SerializeToUtf8Bytes(data));
     }
 
     public static T Load<T>(string name)
@@ -34,9 +33,9 @@ static class Common
             return new();
         try
         {
-            return JsonSerializer.Deserialize<T>(File.ReadAllText(path)) ?? new();
+            return JsonSerializer.Deserialize<T>(Vault.Read(path)) ?? new();
         }
-        catch (JsonException)
+        catch (JsonException) when(Vault.Mode==Protection.Plain)
         {
             File.Copy(path, path + Now + ".broken", true);
             return new();

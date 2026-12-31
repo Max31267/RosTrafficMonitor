@@ -23,7 +23,7 @@ partial class Shell
     {
         var nav=Stack();
         var labels=new List<FrameworkElement>();
-        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.16.0",11,Muted,true));
+        var caption=Stack(Text("РосТрафикНадзор",15,Ink,true),Text("РТН    /    0.17.0",11,Muted,true));
         labels.Add(caption);
         var brand=new Image{Source=Brand(),Width=34,Height=34,Margin=M(4)};
         var logo=Btn("",()=>{o.RailIcons=!o.RailIcons; o.Save(); Go(index);});
@@ -45,7 +45,7 @@ partial class Shell
                 nav.Children.Add(heading);
             }
             bool selected=id==index;
-            var button=Btn("",()=>{trail.Clear();entity=null;indexTrail.Clear();indexUnit=-1;if(id==12)OpenCalendar(DateTime.Today,2);else Go(id);});
+            var button=Btn("",()=>{if(page==id)entity=null;indexTrail.Clear();indexUnit=-1;if(id==12)OpenCalendar(DateTime.Today,2);else Go(id);});
             button.ToolTip=Pages[id];
             button.Margin=new(0,2,0,2);
             button.HorizontalAlignment=HorizontalAlignment.Stretch;
@@ -91,7 +91,14 @@ partial class Shell
         var tools=Line();
         var title=Text(Pages[index],28,Ink,true);
         title.Margin=new(4,2,12,4);
-        var heading=Ends(title,tools);
+        UIElement headingTitle=title;
+        if(trail.Count>0 && !(index==6 && indexTrail.Count>0))
+        {
+            var back=Btn("‹ "+L("Preferences147"),BackToList);
+            back.ToolTip=L("ReturnPage",NeutralPages[trail.Peek().page]);
+            headingTitle=Line(back,title);
+        }
+        var heading=Ends(headingTitle,tools);
         var header=Stack(heading);
         header.Margin=new(4,2,4,12);
         if (index is 0 or 1 or 2 or 3 or 4 or 6 or 8 or 11)

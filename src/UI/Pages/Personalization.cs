@@ -20,7 +20,7 @@ partial class Shell
     void Personalize()
     {
         void Redraw(){o.Save();Theme();Go(10);}
-        string[] labels=["Сводка","График и тариф","Распределение","Страны, приложения и сайты","Другие показатели"];
+        string[] labels=["Сводка",L("GraphLimit"),"Распределение","Страны, приложения и сайты","Другие показатели"];
         var order=Stack(Text("Обзор",18,Ink,true),Text("Стрелки меняют порядок блоков",13,Muted));
         foreach(var id in o.Blocks)
         {

@@ -32,7 +32,7 @@ partial class Shell
             Choose(i);
         }));
         column.Children.Add(dates);
-        column.Children.Add(Text("Сеанс начинается с запуска РТН. Лимиты используют цикл тарифа, достижения — накопленный прогресс.",13,Muted));
+        column.Children.Add(Text(L("PeriodHelp"),13,Muted));
         return Card(column);
     }
 
@@ -60,7 +60,7 @@ partial class Shell
                     "Сайты",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 {Go(10);return;}
                 engine.SiteMode(v);o.Save();Go(10);
-            }),Text(SitePrivacy,13,Muted),Text("Отдельная незашифрованная база содержит сервис, CDN, интервалы активности и объёмы. Срок действует и при отключённой записи.",13,Muted),
+            }),Text(SitePrivacy,13,Muted),Text(L("VaultSites"),13,Muted),
             Duration("Сайты",o.SiteKeep,v=>o.SiteKeep=v),Live(()=>engine.ArchiveError));
     }
 
@@ -93,7 +93,7 @@ partial class Shell
             Live(()=>engine is WindowCollector peer?"Сборщик\n"+peer.Requests+"\nИнтерфейс\n"+RequestLog.Summary():RequestLog.Summary(),13,Ink),
             Line(Btn("Очистить журнал запросов",()=>{RequestLog.Clear();if(engine is WindowCollector peer)peer.ClearRequests();})));
         if(o.Level>0)own.Children.Add(Text("РосТрафикНадзор не продаёт ваши данные. Мы даже не знаем, кому их продать.",16,Accent,true));
-        Add(PeriodPreferences(),Pair(Card(own),StoragePreferences(),1,930),Card(Text("Локальные данные",18,Ink,true),sizes,estimate,
+        Add(ProtectionCard(),PeriodPreferences(),Pair(Card(own),StoragePreferences(),1,930),Card(Text("Локальные данные",18,Ink,true),sizes,estimate,
             Text(Home,13,Muted),Text("Настройки и резервные копии хранятся отдельно. Очистка истории сайтов не удаляет общие счётчики.",13,Muted),
             Line(Btn("Обновить размер",Measure),Btn("Очистить кэш",()=>{vm.ClearCache();Measure();}),
             Btn("Очистить сайты",()=>{if(ConfirmSiteClear()){engine.ClearSites();Measure();}}),

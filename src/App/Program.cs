@@ -11,7 +11,7 @@ static class Program
             catch(Exception e)
             {
                 if(args.Contains("--probe"))File.AppendAllText("lifecycle.log",e.ToString());
-                else File.WriteAllText(FileAt("error.log"),e.ToString());
+                else if(Vault.Key!=null || !File.Exists(Vault.PathName))Vault.Log(e);
                 return 1;
             }
         }
@@ -38,30 +38,22 @@ static class Program
         try
         {
             CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(File.Exists(Path.Combine(AppContext.BaseDirectory, "en.json")) && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en" ? "en-US" : "ru-RU");
+            if(!ProtectionFlow.Start())return 0;
             if(args.Length==2 && args[0]=="--restore-backup"){
                 if(MessageBox.Show("Восстановить статистику из выбранной копии? Текущая база будет сохранена отдельно.",L("Desktop95"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)==MessageBoxResult.Yes)
                 {
-                    Store.Restore(args[1]);
+                    if(!ProtectionFlow.RestoreBackup(args[1]))return 0;
                     MessageBox.Show("Статистика восстановлена. Откройте РТН снова.",L("Desktop95"));
                 }
                 return 0;
             }
-            var o = Load<Options>("settings.json");
-            using var engine = new Engine(o);
-            var notifications = new NotificationService();
-            if(!smoke && o.Configured){
-                var initial=new Dashboard(engine,o);
-                initial.RefreshLive();
-                notifications.RestoreHistory(initial,o,Load<Journal>("journal.json"));
+            while(true)
+            {
+                int result=Session(args,smoke);
+                if(result<ProtectionFlow.ChangeBase || result>ProtectionFlow.ChangeBase+2)return result;
+                ProtectionFlow.Change((Protection)(result-ProtectionFlow.ChangeBase));
+                args=["--window"];
             }
-            bool tray = o.Configured && !smoke && args.Contains("--tray");
-            var action = tray
-                ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;
-            if (action == TrayAction.Exit){notifications.Office.Flush();return 0;}
-            if(smoke)return RunWindow(o,engine,notifications,true,false,false);
-            notifications.Office.Flush();
-            if(tray)o.Save();
-            return CollectorHost.Run(o,engine,action,notifications.Progress);
         }
         catch (Exception e)
         {
@@ -73,6 +65,26 @@ static class Program
         }
     }
 
+    static int Session(string[] args,bool smoke)
+    {
+        var o = Load<Options>("settings.json");
+        using var engine = new Engine(o);
+        var notifications = new NotificationService();
+        if(!smoke && o.Configured){
+            var initial=new Dashboard(engine,o);
+            initial.RefreshLive();
+            notifications.RestoreHistory(initial,o,Load<Journal>("journal.json"));
+        }
+        bool tray = o.Configured && !smoke && args.Contains("--tray");
+        var action = tray
+            ? ColdTray.Run(o, engine, notifications) : TrayAction.Open;
+        if (action == TrayAction.Exit){notifications.Office.Flush();return 0;}
+        if(smoke)return RunWindow(o,engine,notifications,true,false,false);
+        notifications.Office.Flush();
+        if(tray)o.Save();
+        return CollectorHost.Run(o,engine,action,notifications.Progress);
+    }
+
     // Keep WPF off the startup path until the user actually requests a window.
     internal static int RunWindow(Options o, ICollector engine, NotificationService notifications, bool smoke, bool hidden, bool startup,bool probe=false)
     {
@@ -80,7 +92,7 @@ static class Program
         var win = new Shell(o, engine, smoke, hidden, notifications);
         app.DispatcherUnhandledException += (_, e) =>
         {
-            File.WriteAllText(FileAt("error.log"), e.Exception.ToString());
+            Vault.Log(e.Exception);
             if (smoke)
                 File.AppendAllText("smoke.log", e.Exception.ToString());
             else

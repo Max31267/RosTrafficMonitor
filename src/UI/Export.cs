@@ -74,7 +74,7 @@ partial class Shell
             }
             var dlg=new SaveFileDialog { Filter=json?"JSON|*.json":"CSV|*.csv",
                 FileName="RTN-"+scope+"-"+DateTime.Now.ToString("yyyyMMdd") };
-            if(dlg.ShowDialog(this)!=true)return;
+            if(!ConfirmPlainExport() || dlg.ShowDialog(this)!=true)return;
             string file=dlg.FileName;
             if(scope==Scope.View)
             {

@@ -10,31 +10,54 @@ partial class Shell
     DateTime monthShown = DateTime.Today.AddDays(1 - DateTime.Today.Day);
     DateTime compareStart = DateTime.Today.AddDays(-1), compareEnd = DateTime.Today.AddDays(-1);
 
+    void RememberPage()
+    {
+        if(trail.Count==64)
+        {
+            var recent=trail.Take(48).Reverse().ToArray();
+            trail.Clear();
+            foreach(var entry in recent)trail.Push(entry);
+        }
+        trail.Push((page,entity,(body.Parent as ScrollViewer)?.VerticalOffset??CurrentPage.Scroll));
+    }
+
     void OpenEntity(int kind, string key)
     {
-        trail.Push((page, entity, (body.Parent as ScrollViewer)?.VerticalOffset ?? CurrentPage.Scroll));
-        entity = (kind, key);
-        Go(kind);
+        RememberPage();
+        entity=(kind,key);
+        Go(kind,false);
     }
 
-    void BackToList()
+    bool Back()
     {
-        var back = trail.Pop();
-        entity = back.item;
-        Go(back.page);
-        CurrentPage.Scroll = back.scroll;
+        if(page==6 && indexTrail.TryPop(out var previous))
+        {
+            (vm.Period,vm.From,vm.To,indexUnit)=previous;
+            Go(6,false);
+            return true;
+        }
+        if(!trail.TryPop(out var back))return false;
+        entity=back.item;
+        states[back.page].Scroll=back.scroll;
+        Go(back.page,false);
+        return true;
     }
+    void BackToList()=>Back();
 
-    void OpenCalendar(DateTime date,int unit)
+    void SetCalendar(DateTime date,int unit)
     {
         calendarDate=date.Date;
         calendarUnit=unit;
         monthShown=CalendarStats.Floor(date,3);
-        vm.From=CalendarStats.Floor(date,unit);
-        vm.To=CalendarStats.Next(vm.From,unit).AddDays(-1);
-        vm.Period=8;
-        compareStart=CalendarStats.Next(vm.From,unit,-1);
-        compareEnd=vm.From.AddDays(-1);
+        vm.CalendarStart=CalendarStats.Floor(date,unit);
+        vm.CalendarEnd=CalendarStats.Next(vm.CalendarStart,unit).AddDays(-1);
+        compareStart=CalendarStats.Next(vm.CalendarStart,unit,-1);
+        compareEnd=vm.CalendarStart.AddDays(-1);
+    }
+
+    void OpenCalendar(DateTime date,int unit)
+    {
+        SetCalendar(date,unit);
         Go(12);
     }
 
@@ -60,7 +83,7 @@ partial class Shell
     {
         var (kind, key) = entity!.Value;
         var title = kind switch { 1 => AppName(key), 2 => Country(key), _ => key == "" ? L("SiteUnknown") : key };
-        Add(Line(Btn("‹  Назад", BackToList), Text(title, 21, Accent, true)));
+        Add(Text(title,21,Accent,true));
         var content = Stack();
         Add(content);
         if(o.Level>=2 && kind==11 && o.Jokes.Sites)Add(Text("Сатира · "+Lexicon.Service(key),15,Accent,true));
@@ -140,11 +163,6 @@ partial class Shell
 
     void HistoryPage()
     {
-        Add(Line(Pick(["День","Неделя","Месяц"],calendarUnit-1,i=>OpenCalendar(calendarDate,i+1)),
-            Btn("‹",()=>OpenCalendar(CalendarStats.Next(vm.From,calendarUnit,-1),calendarUnit)),
-            Text($"{vm.From:dd.MM.yyyy} — {vm.To:dd.MM.yyyy}",17,Accent,true),
-            Btn("›",()=>{if(vm.To<DateTime.Today)OpenCalendar(vm.To.AddDays(1),calendarUnit);}),
-            Btn("Показать в истории",()=>Go(4))));
         var calendar = Stack();
         var summary = Stack();
         var trend = Stack();
@@ -160,9 +178,9 @@ partial class Shell
             { MessageBox.Show(this, "Проверьте границы периода"); return; }
             compareStart = a; compareEnd = b; reader.Dispose(); Compare();
         }, true);
-        Add(Pair(Card(Line(Btn("‹", () => Move(-1)), Btn("Сегодня", () => { OpenCalendar(DateTime.Today,calendarUnit); }),
+        Add(Pair(Card(Line(Pick([L("DayMode"),L("WeekMode"),L("MonthMode")],calendarUnit-1,i=>OpenCalendar(calendarDate,i+1)),Btn("‹", () => Move(-1)), Btn("Сегодня", () => { OpenCalendar(DateTime.Today,calendarUnit); }),
             Btn("›", () => Move(1))), calendar), Stack(summary, Card(Text("Сравнить с периодом", 17, Ink, true), Line(start, end, compare,Btn("Предыдущий период",()=>{
-                compareStart=CalendarStats.Next(vm.From,calendarUnit,-1);compareEnd=vm.From.AddDays(-1);
+                compareStart=CalendarStats.Next(vm.CalendarStart,calendarUnit,-1);compareEnd=vm.CalendarStart.AddDays(-1);
                 start.SelectedDate=compareStart;end.SelectedDate=compareEnd;reader.Dispose();Compare();
             })), previous)), 1, 950), trend, heat);
         void Move(int step)
@@ -213,7 +231,7 @@ partial class Shell
                 b.IsEnabled = d <= DateTime.Today;
                 b.ToolTip = d.ToString("d") + "   ·   " + (n==0 && !seen.Contains(d)?"Нет наблюдений":vm.Size(n));
                 if (n > 0) { var shade = Accent.Clone(); shade.Opacity = .16 + .72 * Math.Sqrt((double)n / max); b.Background = shade; if (shade.Opacity > .55) b.Foreground = OnAccent; }
-                if (d>=vm.From && d<=vm.To){b.BorderBrush=Accent;b.BorderThickness=M(2);}
+                if (d>=vm.CalendarStart && d<=vm.CalendarEnd){b.BorderBrush=Accent;b.BorderThickness=M(2);}
                 grid.Children.Add(b);
             }
             calendar.Children.Add(grid);
@@ -236,7 +254,7 @@ partial class Shell
             if(siteLabel.Parent is Panel parent)parent.Children.Remove(siteLabel);
             string app=stats.App==""?"—":AppName(stats.App);
             string country=stats.Country==""?"—":Country(stats.Country);
-            var card=Stack(Caption("Трафик за период"),Text(observed==0 && vm.Total.Total==0?"Нет наблюдений":vm.Size(vm.Total.Total),26,Accent,true),
+            var card=Stack(Caption(L("CalendarRange",vm.CalendarStart,vm.CalendarEnd)),Text(observed==0 && vm.Total.Total==0?"Нет наблюдений":vm.Size(vm.Total.Total),26,Accent,true),
                 Text(stats.Hours.Count>0?$"Пик   {peak.Key:dd.MM HH}:00   ·   {vm.Size(peak.Value)}":"Нет зафиксированного трафика"),
                 Text("Приложение   "+app+(stats.App==""?"":" · "+vm.Size(stats.AppBytes))),siteLabel,
                 Text("Страна   "+country+(stats.Country==""?"":" · "+vm.Size(stats.CountryBytes))),
@@ -251,8 +269,8 @@ partial class Shell
                 },14,Accent));
             summary.Children.Clear();summary.Children.Add(Pane(card,true));
             trend.Children.Clear();heat.Children.Clear();
-            int count=calendarUnit==1?24:(vm.To-vm.From).Days+1;
-            var dates=Enumerable.Range(0,count).Select(i=>calendarUnit==1?vm.From.AddHours(i):vm.From.AddDays(i)).ToArray();
+            int count=calendarUnit==1?24:(vm.CalendarEnd-vm.CalendarStart).Days+1;
+            var dates=Enumerable.Range(0,count).Select(i=>calendarUnit==1?vm.CalendarStart.AddHours(i):vm.CalendarStart.AddDays(i)).ToArray();
             var sums=stats.Hours.GroupBy(x=>calendarUnit==1?x.Key:x.Key.Date).ToDictionary(g=>g.Key,g=>g.Sum(x=>x.Value));
             double Value(DateTime d)
             {

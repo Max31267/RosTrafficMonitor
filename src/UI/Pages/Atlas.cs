@@ -4,6 +4,7 @@ namespace RTN;
 partial class Shell
 {
     int direction;
+    string? selectedMapCountry;
     static readonly Lazy<List<(string code, Geometry geo, Point center, int rank)>> atlas = new(() =>
     {
         var result = new List<(string, Geometry, Point, int)>();
@@ -88,7 +89,7 @@ partial class Shell
         };
         host.Children.Add(view);
         string? selection = null;
-        string? pinned = null;
+        string? pinned = selectedMapCountry;
         var country=Text("",19,Ink,true);
         var amount=Text("",24,Accent,true);
         var compare=Text("",13,Muted);
@@ -101,7 +102,7 @@ partial class Shell
         detail.Visibility=Visibility.Collapsed;
         void Overlay(string? code)
         {
-            pinned=code;
+            selectedMapCountry=pinned=code;
             detail.Visibility=code==null?Visibility.Collapsed:Visibility.Visible;
             if(code==null)return;
             var v=vm.Web.Where(r=>r.K.Country==code).SumV();
@@ -284,7 +285,7 @@ partial class Shell
             {
                 if (e.ClickCount == 2)
                 {
-                    query = code;
+                    selectedMapCountry=query=code;
                     Go(2);
                     e.Handled = true;
                 }

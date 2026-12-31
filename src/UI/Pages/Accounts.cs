@@ -3,71 +3,28 @@ partial class Shell
 {
     void Accounts()
     {
-        var today=Local(vm.S.Time).Date;
-        var start=new Options{Day=o.AccountDay??o.Day}.Start(today);
-        var bill=Economy.Calculate(o,vm.S,start,today);
-        var feedback=Text("",14,Accent,true);
+        var ledger=Stack();
+        var total=Text("",24,Accent,true);
+        decimal last=-1;
+        DateTime cycle=default;
+        void RefreshReceipts()
+        {
+            if(last==vm.Billing.Paid && cycle==vm.Start)return;
+            last=vm.Billing.Paid;cycle=vm.Start;
+            total.Text=L("ReceiptSum",last);
+            ledger.Children.Clear();
+            if(last==0)ledger.Children.Add(Text(L("NoReceipts"),14,Muted));
+            foreach(var (date,sum) in vm.Billing.Receipts.OrderByDescending(x=>x.Key))
+                ledger.Children.Add(Ends(Text(L("ReceiptPeriod",date,o.Start(date,1).AddDays(-1))+
+                    (date==cycle?L("CurrentReceipt"):""),14,Muted),Text(L("ReceiptMoney",sum),16,Ink,true)));
+        }
+        RefreshReceipts();updates.Add(RefreshReceipts);
+        Add(Card(Text(L("AccountTitle"),18,Ink,true),total,Text(L("AccountHint"),13,Muted),Divider(),ledger));
         TextBox Input(string title,object value,int width=130) =>
             new(){Text=value.ToString(),ToolTip=title,Width=width,Margin=M(4),Foreground=Ink,Background=Surface};
         StackPanel Labelled(string s,FrameworkElement box)=>Stack(Text(s,13,Muted),box);
-        var name=Input("Название","Мой тариф",190);
-        var free=Input("Бесплатно",o.Free);
-        var down=Input("Загрузка",o.Price);
-        var up=Input("Отдача",o.Price);
-        var step=Input("Ступень",0);
-        var factor=Input("Множитель",1);
-        var round=new CheckBox{Content="Округлять вверх до ГБ",Foreground=Ink,IsChecked=o.Round};
-        var incoming=new CheckBox{Content="Только входящий",Foreground=Ink,IsChecked=o.InOnly};
-        var date=new DatePicker{SelectedDate=today,DisplayDateStart=today,Width=155};
         bool Parse(TextBox field,out decimal n)=>decimal.TryParse(field.Text.Replace(',','.'),NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture,out n)&&n>=0&&n<=1000000;
-        void SavePlan(bool activate)
-        {
-            string key=name.Text.Trim();
-            if(key.Length is 0 or >48 || !Parse(free,out var f)||!Parse(down,out var d)||!Parse(up,out var u)||
-                !Parse(step,out var s)||!Parse(factor,out var m)||activate && (date.SelectedDate==null||date.SelectedDate<DateTime.Today))
-            {
-                feedback.Text="Название до 48 знаков, числа от 0 до 1 000 000, дата от сегодняшнего дня.";
-                return;
-            }
-            var plan=new Rate(key,f,d,u,s,m,round.IsChecked==true,incoming.IsChecked==true);
-            o.Profiles[key]=plan;
-            if(activate)
-            {
-                o.AccountDay??=o.Day;
-                o.Contracts[date.SelectedDate!.Value.Date]=plan;
-            }
-            o.Save();
-            Go(5);
-        }
-        void Load(Rate r)
-        {
-            name.Text=r.Name;
-            free.Text=r.Free.ToString();
-            down.Text=r.Down.ToString();
-            up.Text=r.Up.ToString();
-            step.Text=r.Step.ToString();
-            factor.Text=r.Factor.ToString();
-            round.IsChecked=r.Round;
-            incoming.IsChecked=r.Incoming;
-        }
-        var profiles=Stack(Text("Сравнение за текущий цикл • без начислений",17,Ink,true));
-        foreach(var r in o.Profiles.Values.Prepend(Rate.Legacy(o)))
-        {
-            var cost=Economy.Calculate(o,vm.S,start,today,r).Sum;
-            profiles.Children.Add(Line(Btn(r.Name,()=>Load(r)),Text($"{cost:N2} ₽   ·   ↓ {r.Down}   ↑ {r.Up} ₽/ГБ")));
-        }
-        var log=Stack(Text("История условий",17,Ink,true));
-        foreach(var (day,r) in o.Contracts.OrderByDescending(x=>x.Key))
-            log.Children.Add(Text($"{day:d}   {r.Name}   ·   {r.Free} ГБ бесплатно   ·   ↓ {r.Down}   ↑ {r.Up}   ·   после {r.Step} ГБ ×{r.Factor}"+(r.Round?" · округление":"")+(r.Incoming?" · только входящий":"")));
-        Add(Card(Line(Btn("Обновить расчёт",()=>Go(5))),Text($"Лицевой счёт   /   с {start:d}   ·   {bill.Sum:N2} ₽",21,Accent,true),
-            Text($"Использовано {bill.Usage:N3} ГБ   ·   бесплатно {bill.Usage-bill.Paid:N3}   ·   платно {bill.Paid:N3}   ·   после округления {bill.Units:N3} ГБ"),
-            Text(bill.Partial?"Неполный период. Учитываются только наблюдаемые данные с даты первого назначения.":"Расчёт по сохранённым условиям. Суммы виртуальные.",13,Muted),
-            Text("Дата действует с начала дня. Запись на ту же дату заменяется. Квота общая на цикл, ставки взвешены по направлениям за день.",13,Muted),
-            Line(Labelled("Профиль",name),Labelled("Квота, ГБ",free),Labelled("↓ ₽/ГБ",down),Labelled("↑ ₽/ГБ",up),
-                Labelled("После платных ГБ",step),Labelled("Множитель",factor)),
-            Line(round,incoming),Line(Btn("Сохранить для сравнения",()=>SavePlan(false)),date,Btn("Применить с даты",()=>SavePlan(true),true)),feedback),
-            Pair(Card(profiles),Card(log),1));
         var app=Input("Имя процесса","",230);
         var cap=Input("ГБ",1);
         var status=Text("",13,Muted);

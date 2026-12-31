@@ -23,12 +23,7 @@ static class EntityRates
 
 sealed partial class Store
 {
-    static SqliteConnection Open(string path, SqliteOpenMode mode)
-    {
-        var c = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = mode, Pooling = false }.ToString());
-        c.Open();
-        return c;
-    }
+    static SqliteConnection Open(string path,SqliteOpenMode mode)=>Vault.Open(path,mode);
 
     static int Validate(SqliteConnection source)
     {
@@ -67,11 +62,46 @@ sealed partial class Store
         return Backup(source, "manual");
     }
 
-    public static void Restore(string file)
+    public static void Restore(string file)=>Restore(file,Vault.Key);
+    internal static void Restore(string file,byte[]? sourceKey)
     {
         if (Path.GetFullPath(file).Equals(Path.GetFullPath(FileAt("traffic.db")), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Выберите резервную копию.");
-        using var source = Open(file, SqliteOpenMode.ReadOnly);
+        if((sourceKey==null)!=(Vault.Key==null))
+        {
+            // sqlite3_backup rejects mixed plaintext/encrypted endpoints.
+            // Convert an attached read-only source before touching the live ledger.
+            string temp=FileAt(".restore-"+Guid.NewGuid().ToString("N")+".db");
+            try
+            {
+                using(var input=Vault.OpenWith(file,SqliteOpenMode.ReadOnly,sourceKey,false))Validate(input);
+                using(var hub=Vault.OpenWith(":memory:",SqliteOpenMode.ReadWriteCreate,null,false))
+                using(var cmd=hub.CreateCommand())
+                {
+                    cmd.CommandText="ATTACH DATABASE $source AS original KEY "+Vault.DbKey(sourceKey,false);
+                    cmd.Parameters.AddWithValue("$source",new Uri(Path.GetFullPath(file)).AbsoluteUri+"?mode=ro");
+                    cmd.ExecuteNonQuery();
+                    cmd.Parameters.Clear();
+                    cmd.CommandText="PRAGMA original.user_version";
+                    int version=Convert.ToInt32(cmd.ExecuteScalar());
+                    cmd.CommandText="ATTACH DATABASE $target AS converted KEY "+Vault.DbKey(Vault.Key,false);
+                    cmd.Parameters.AddWithValue("$target",temp);
+                    cmd.ExecuteNonQuery();
+                    cmd.Parameters.Clear();
+                    cmd.CommandText="SELECT sqlcipher_export('converted','original')";
+                    cmd.ExecuteScalar();
+                    cmd.CommandText=$"PRAGMA converted.user_version={version}; DETACH DATABASE converted; DETACH DATABASE original";
+                    cmd.ExecuteNonQuery();
+                }
+                Restore(temp,Vault.Key);
+            }
+            finally
+            {
+                foreach(string ext in new[]{"","-journal","-wal","-shm"})File.Delete(temp+ext);
+            }
+            return;
+        }
+        using var source = Vault.OpenWith(file,SqliteOpenMode.ReadOnly,sourceKey,false);
         Validate(source);
         using var target = Open(FileAt("traffic.db"), SqliteOpenMode.ReadWriteCreate);
         using var check = target.CreateCommand();

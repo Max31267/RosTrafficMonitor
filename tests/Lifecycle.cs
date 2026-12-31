@@ -43,6 +43,15 @@ partial class Shell
         try
         {
             var opt=SeedProbe();
+            if(Environment.GetCommandLineArgs().Contains("--encrypted"))
+            {
+                VaultMigration.Change(Protection.Windows,"");
+                Vault.Set(Protection.Plain,null);
+                Vault.Set(Protection.Windows,Vault.Unlock(File.ReadAllBytes(Vault.PathName),""));
+                ProtectionFlow.Verify(Vault.Key);
+                opt=Load<Options>("settings.json");
+                File.AppendAllText("lifecycle.log","protected profile reopened\n");
+            }
             using var core=new Engine(opt);
             var session=core.Current.Session;
             int seconds=extended?600:90;
@@ -84,6 +93,15 @@ partial class Shell
         try
         {
             var opt=SeedProbe();
+            if(Environment.GetCommandLineArgs().Contains("--encrypted"))
+            {
+                VaultMigration.Change(Protection.Windows,"");
+                Vault.Set(Protection.Plain,null);
+                Vault.Set(Protection.Windows,Vault.Unlock(File.ReadAllBytes(Vault.PathName),""));
+                ProtectionFlow.Verify(Vault.Key);
+                opt=Load<Options>("settings.json");
+                File.AppendAllText("lifecycle.log","protected profile reopened\n");
+            }
             using var core=new Engine(opt);
             var session=core.Current.Session;
             var flow=new Flow(IPAddress.Loopback,5000,IPAddress.Parse("8.8.8.8"),443,6);
