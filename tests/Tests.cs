@@ -15,6 +15,27 @@ static class Tests
 
         try
         {
+            // The overview reads SQLite. The limits page receives past days via the collector pipe.
+            var date=new DateTime(2026,12,31);
+            var december=Totals.Empty with {
+                Past=[new(date.AddMonths(-1),new(default,new(9_000_000_000,0),default,default)),
+                      new(date.AddDays(-1),new(new(4_000_000_000,0),new(52_000_000_000,1_863_900_000),default,default))],
+                Today=new(default,new(1_166_100_000,0),default,default)
+            };
+            using(var request=new MemoryStream())
+            using(var response=new MemoryStream())
+            {
+                var command=JsonSerializer.SerializeToUtf8Bytes(new Command("poll"));
+                request.Write(BitConverter.GetBytes(command.Length));request.Write(command);request.Position=0;
+                new CollectorLink(request,response).Serve(_=>december);
+                response.Position=0;
+                Test(response.ReadByte()==0,"collector returns snapshot");
+                var received=new CollectorLink(response,Stream.Null).Read<Totals>();
+                Test(received.Past.SequenceEqual(december.Past),"collector keeps each historical date and volume");
+                var meter=new TariffService();
+                meter.Update(new Options(),received,date);
+                Test(meter.Used==55.03m && meter.CurrentReceipt==754.50m,"December includes earlier days after UI restart");
+            }
             var queueProbe=new Network();
             var probeFrame=new Frame(new Flow(IPAddress.Loopback,1,IPAddress.Loopback,2,6),false,777,Now);
             for(int i=0;i<Network.Capacity+7;i++)queueProbe.Enqueue(probeFrame);
